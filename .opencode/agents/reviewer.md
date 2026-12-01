@@ -1,6 +1,8 @@
 ---
 description: Independent Code Review and Regression Detection
 mode: subagent
+temperature: 0.4
+reasoningEffort: medium
 permissions:
   # --- Files: no write ---
   - action: edit

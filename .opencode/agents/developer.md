@@ -1,6 +1,8 @@
 ---
 description: Python and Qt Development and Test Implementation
 mode: subagent
+temperature: 0.5
+reasoningEffort: medium
 permissions:
   - action: read
     resource: "*"

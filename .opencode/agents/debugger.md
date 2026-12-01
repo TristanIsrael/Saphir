@@ -1,6 +1,8 @@
 ---
 description: Anomaly Diagnosis and Root Cause Analysis
 mode: subagent
+temperature: 0.5
+reasoningEffort: high
 permissions:
   - action: edit
     resource: "*"

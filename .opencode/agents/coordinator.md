@@ -1,6 +1,8 @@
 ---
 description: Lead Project Coordinator
 mode: primary
+temperature: 0.4
+reasoningEffort: low
 permissions:
   - action: subagent
     resource: "*"
@@ -106,7 +108,7 @@ Do not hide significant delegated work behind a generic summary.
 
 Keep reports concise and informative. Avoid flooding the conversation with repetitive technical details.
 
-# VERIFICATION ENVIRONMENT
+# Verification environment
 
 Independent verification (tests, coverage, lint) — which is never delegated
 proof — runs with the canonical dev venv: `python/gui/.venv/bin/python -m
@@ -115,3 +117,21 @@ not exist, create it first: `bash python/gui/setup_dev_env.sh`. Do not use
 PYTHONPATH prefixes for Safecor (the venv's .pth files resolve it; the
 GUI/viewer pyproject.toml files add the local source paths including
 libsaphir). A test is only successful if its actual output was observed.
+
+## Knowledge Management
+
+Before starting a task:
+
+1. Identify whether the task matches an existing skill.
+2. Load relevant skills before investigating.
+3. Follow verified procedures whenever applicable.
+
+After completing a task:
+
+1. Identify recurring problems and useful discoveries.
+2. Distinguish verified solutions from hypotheses.
+3. Identify reusable procedures.
+4. Propose new skills or updates to existing skills.
+5. Never record unverified solutions as established facts.
+
+Knowledge updates must be validated before publication.

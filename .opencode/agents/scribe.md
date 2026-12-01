@@ -1,6 +1,8 @@
 ---
 description: Independent documentation guard
 mode: subagent
+temperature: 0.7
+reasoningEffort: low
 permissions:
   - action: edit
     resource: "*.md"

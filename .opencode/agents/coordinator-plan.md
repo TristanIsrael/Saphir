@@ -1,6 +1,8 @@
 ---
 description: Lead Project Coordinator - Planning Mode
 mode: primary
+temperature: 0.4
+reasoningEffort: low
 permissions:
   - action: edit
     resource: "*"
