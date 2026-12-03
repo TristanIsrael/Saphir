@@ -10,7 +10,7 @@ class TestTranslationManager(unittest.TestCase):
         self.manager = TranslationManager()
 
     def test_initial_language(self):
-        self.assertEqual(self.manager.get_language(), "")
+        self.assertEqual(self.manager.get_language(), "en")
 
     @patch("Saphir.translation_manager.QCoreApplication")
     @patch("Saphir.translation_manager.QTranslator")
@@ -36,10 +36,10 @@ class TestTranslationManager(unittest.TestCase):
         signals = []
         self.manager.languageChanged.connect(lambda: signals.append(True))
 
-        self.manager.set_language("")
-        self.manager.set_language("")
+        self.manager.set_language("en")
+        self.manager.set_language("en")
 
-        self.assertEqual(self.manager.get_language(), "")
+        self.assertEqual(self.manager.get_language(), "en")
         self.assertEqual(len(signals), 0)
 
     @patch("Saphir.translation_manager.Api")
@@ -60,7 +60,7 @@ class TestTranslationManager(unittest.TestCase):
         with patch("safecor.MqttHelper") as mock_mqtt:
             mock_mqtt.check_payload.return_value = False
             self.manager.on_default_language_response({"invalid": True})
-            self.assertEqual(self.manager.get_language(), "")
+            self.assertEqual(self.manager.get_language(), "en")
 
     @patch("Saphir.translation_manager.QCoreApplication")
     @patch("Saphir.translation_manager.QTranslator")

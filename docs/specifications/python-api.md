@@ -126,7 +126,7 @@ Each call publishes `{topic}/request`; the answer arrives later on `{topic}/resp
 | `get_default_language()` | `system/settings/languages/default` | `{topic}/response` — ISO2 language |
 | `notify_gui_ready()` | — | notification `system/workflow/gui_ready` `{}` — **mandatory**: removes the splash screen |
 | `shutdown()` | `system/workflow/shutdown` | response via `add_shutdown_callback` |
-| `restart_domain(domain_name)` | `system/workflow/restart_domain` | response via `add_restart_callback`; AV domains also **subscribe** to this topic to restart themselves when addressed |
+| `restart_domain(domain_name)` | `system/workflow/restart_domain` | response via `add_restart_callback`; AV domains also **subscribe** to this topic to restart themselves when addressed — see the `restart_domain` entry in [`../safecor-divergences.md`](../safecor-divergences.md): since the 2026-12-02 Safecor docs, a non-forced restart is refused for **business** domains, which breaks Saphir's `reset()` (Safecor-side regression, fix pending) |
 | `switch_gui(domain_name)` | `system/gui/switch` | `{topic}/response` — swap the visible GUI domain (Saphir ↔ Viewer) |
 | `mount_file(disk, filepath)` / `unmount(disk)` | `system/disks/mount_file` / `unmount` | disk-state notification — archive mounting; the Saphir code path is gated by the `MOUNT_ARCHIVES` constant (dormant, see [`../architecture/decisions/0018-archive-mounting-removed.md`](../architecture/decisions/0018-archive-mounting-removed.md)) |
 
