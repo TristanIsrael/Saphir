@@ -157,7 +157,7 @@ class TestApplicationController(unittest.TestCase):
         self.assertTrue(self.controller.is_folder_in_queue("/folder"))
 
     def test_language_initial(self):
-        self.assertEqual(self.controller.language, "")
+        self.assertEqual(self.controller.language, "en")
 
     def test_clean_files_count(self):
         with patch.object(
