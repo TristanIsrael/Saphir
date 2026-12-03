@@ -314,10 +314,12 @@ Saphir: ~~unlocks the queue entry (the repository slot is free again).~~ ~~depre
 
 *Asks the restart of a Domain.*
 
-- Request `{ "domain_name": "my_domain", "forced": false }` — `domain_name` must match an existing domain (e.g. `sys-usb`, or a domain from `topology.json`); `forced` forces the restart in Dom0 instead of a self-restart.
+- Request `{ "domain_name": "my_domain", "forced": false }` — `domain_name` must match an existing domain (e.g. `sys-usb`, or a domain from `topology.json`).
+  - `forced=true`: Dom0 reboots the domain.
+  - `forced=false`: **core** domains (e.g. `sys-usb`) self-restart — Dom0 answers `accepted` and the domain handles its own shutdown (the vchan tunnel manager and the SFTP channel supervisor self-heal the domid afterwards, Safecor ADR 0006); **business** domains are **refused** (`refused` — Dom0 does not reboot them without `forced=true`). Semantics per the Safecor `protocol.md` (2026-12-02).
 - Response `{ "state": "accepted", "reason": "" }` (the response also echoes the `domain_name`).
 
-Saphir: the reset phase destroys/recreates the disposable domains; the AV domains subscribe to this topic to restart **themselves** when addressed (ClamAV reboots its domain).
+Saphir: the reset phase destroys/recreates the disposable domains; the AV domains subscribe to this topic to restart **themselves** when addressed (ClamAV reboots its domain). **Divergence (2026-12-03):** the current Safecor behaviour refuses the non-forced restart of the business AV domains, which breaks Saphir's `reset()` — tracked as a Safecor-side interface regression in [`../safecor-divergences.md`](../safecor-divergences.md) (Safecor fix pending; Saphir keeps the non-forced calls).
 
 #### `system/workflow/gui_ready` (notification)
 

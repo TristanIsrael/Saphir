@@ -150,7 +150,7 @@ Key properties:
 
 ### Phase 5 — Packaging & platform
 
-- **5.1** APKBUILDs: pin `depends` to the 2.0-r0 line (`safecor-core`, `safecor-lib`, `safecor-domu-base`, `safecor-gui-base`); no `xe-guest-utilities` anywhere (v2 `safecor-gui-base` no longer pulls it — verify on the Safecor repo at build time). Per-package pyproject↔APKBUILD version coherence check (D5: no cross-package alignment).
+- **5.1** APKBUILDs: pin `depends` to the 2.0-r0 line (`safecor-core`, `safecor-lib`, `safecor-domu-base`); `safecor-gui-base` intentionally stays **1.4-r0** — the package did not evolve in v2, so its version line lags the 2.0-r0 set (validated 2026-12-03). No `xe-guest-utilities` anywhere (v2 `safecor-gui-base` no longer pulls it — verify on the Safecor repo at build time). Per-package pyproject↔APKBUILD version coherence check (D5: no cross-package alignment).
 - **5.2** Chroot validation → Alpine **3.24** (`setup/chroot/chroot-build.sh` + docker files); re-test the per-domain install worlds (the v1 xen/xe-guest-utilities conflict is gone in v2 — the GUI and core packages may now share a world, verify).
 - **5.3** `topology.json`: add `"repository": { "disabled": true }` (D2) to both variants; regenerate the `saphir` APKBUILD checksums (`abuild checksum`).
 - **5.4** ISO & local repository: fix `build-and-publish-iso` on Alpine 3.24 and adapt `setup/iso` + `setup/infrastructure` to the `packages.squashfs` local repository (Safecor-side redesign, `validation-tests-direct-mount.md` §"Packages repository redesign") — track as a follow-up item, may land in a separate issue when the Safecor side is final.
@@ -158,7 +158,13 @@ Key properties:
 
 ### Phase 6 — Integration validation & docs wrap-up
 
-- **6.1** Appliance/emulator run: boot, component states, `safecor_direct_mount` READY, full cycle (select → analyse → copy → report → reset), scenarios 8.6/8.8 (D3)/8.9, viewer switch, language.
+> **Upstream dependency (2026-12-03):** the appliance validation is blocked on the
+> Safecor test-channels migration runs **22 → 20** (run 22 pending, depending on run 20,
+> whose §4 is the simultaneous reboot scenario — the Saphir case). Phase 6 starts when
+> those runs are green.
+
+- **6.1** Appliance/emulator run: boot, component states, `safecor_direct_mount` READY, full cycle (select → analyse → copy → report → reset), scenarios 8.6/8.8 (D3)/8.9/**8.11**, viewer switch, language.
+  - **8.11 — direct-mount self-heal window**: after a domain (re)start event (a business AV domain self-restart via `restart_domain`, or a `sys-usb` restart), the direct-mount data path must self-heal without manual intervention — server side: the SFTP channel supervisor reconciles the dead channels against the live domid map (Safecor ADR 0006); client side: the `DirectMountManager` channel-identity monitor kills the stale `sshfs` sessions and the watchdog remounts them on the recreated channel. Validation: after the event (a `reset()` once the `restart_domain` divergence is fixed, or any other domain (re)start), a fresh full scan on the same media succeeds and `safecor_direct_mount` is back to READY.
 - **6.2** Performance: sshfs read throughput vs 9p (ClamAV direct, ESET in the container); validate the parallelism cap; adjust if needed.
 - **6.3** Security docs: `security/security-model.md` — NFR-1 re-anchored chain + the accepted trade-off (AV/viewer see the whole USB tree read-only; `sys-usb` sandbox remains the arbiter; repository disabled).
 - **6.4** `project-status.md` + `validation-tests-direct-mount.md` updated; plan marked complete and moved to `docs/archive/plans/`.
@@ -331,3 +337,52 @@ Key properties:
   instructions for every test-running agent, `git stash` (state-changing)
   denied for the developer after an interrupted session stranded Phase 3
   files in a stash (fully recovered via `git stash pop`, no loss).
+
+### 2026-12-03 — Re-verification against Safecor `version-2` (tip `aecd457`), workflow-flake root cause, test-debt fix
+
+- **Safecor update re-verification** (baseline `d971f19` → tip `aecd457`): the
+  lib diff touches only `_api.py` (restart `forced`), `_request_factory.py`,
+  `_dom0_controller.py`, `_system.py`/`_xenstore.py` (domid cache, ADR 0006),
+  `_sys_usb_controller.py`, `_direct_mount_manager.py`; the emulator is
+  unchanged except `xs.py`. Nothing in `_mqtt_client`/`_response_factory`.
+  Viewer suite: **90/90 passed**. GUI suite (first pass, machine under heavy
+  load): 534 passed / 8 failed / 1 xfailed in 14:50.
+- **The 8 GUI failures — root cause identified and closed:**
+  - **4 workflow disconnection tests** (8.6/8.8 family): environmental,
+    **not a Saphir bug**. Instrumented runs (AV request logs, full MQTT
+    publish trace, process monitor, live TCP probe) showed the stalled runs
+    had **zero established broker connections** — the app and both mock AVs
+    had lost the MQTT connection (the 30 s paho keepalive starved under host
+    load 45–95) and auto-reconnect did not recover inside the test timeouts.
+    Same test: 1 failure (load 60–69) then 2 passes (load 55 → 24.5 s; load
+    95 → 94.4 s, all disk notifications delivered on time). Distinct from the
+    2026-11-25 zombie-AV flake (fixed-client-ID fight): no stale processes
+    were present. The machine was cleaned (5 orphaned code-server
+    `extensionHost` processes, 7–13 days old, ~97 % CPU each) → the full GUI
+    suite then ran **542 passed / 0 failed / 1 xfailed in 4:23**. A residual
+    host baseline load (~35–40 of 72 cores, other tenants, not visible or
+    killable from this container) is accepted.
+  - **4 stale language tests** (`test_translation_manager` ×3,
+    `test_application_controller::test_language_initial`): test debt from
+    commit `b0c1fc6` (2026-11-05, default language `""` → `"en"`); already
+    known as "pre-existing, out-of-scope" in the 2026-11-25 log. **Fixed
+    2026-12-03** (tests aligned to the `"en"` default; 59/59 in the two
+    files, ruff clean) — part of the green 542 run above.
+- **Plan amendments validated by the user (2026-12-03):** 5.1
+  `safecor-gui-base` stays 1.4-r0 (the package did not evolve in v2 —
+  normal); Phase 6 upstream dependency on the Safecor runs 22 → 20 (run-20
+  §4 = the simultaneous reboot scenario); scenario **8.11** (direct-mount
+  self-heal window) added to 6.1; doc re-sync with the 2026-12-02 Safecor
+  docs (`protocol.md` `restart_domain` semantics applied to Saphir's
+  `docs/development/protocol.md` + `docs/specifications/python-api.md`; the
+  Safecor `python-api.md` `_system`/`_xenstore` row changes were reviewed —
+  no Saphir doc impact); `safecor-divergences.md` entries created
+  (unauthenticated dev broker; `restart_domain` contract — Safecor-side
+  regression, fix pending on the Safecor side).
+- **`restart_domain` contract regression (Safecor-side, tracked):** since the
+  2026-12-02 Safecor docs, a non-forced `restart_domain` is refused for
+  **business** domains, which breaks Saphir's `reset()` (it issues a
+  non-forced restart of the AV domains). Classified as a Safecor interface
+  regression; the Safecor fix is owned on that side (Saphir keeps the
+  non-forced calls). Logged in `docs/safecor-divergences.md`.
+- **Phase 5.3** (`topology.json` `repository.disabled`) remains pending.
