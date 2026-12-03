@@ -29,7 +29,7 @@ permissions:
   # --- Read and search ---
   - { action: shell, resource: "cat *",      effect: allow }
   - { action: shell, resource: "head *",     effect: allow }
-  - { action: shell, resource: "tail *",     effect: allow }
+  - { action: shell, resource: "tail *",     effect: allow }  
   - { action: shell, resource: "ls*",        effect: allow }
   - { action: shell, resource: "tree*",      effect: allow }
   - { action: shell, resource: "grep *",     effect: allow }
@@ -50,6 +50,10 @@ permissions:
 
   # --- Tests and quality (read-only forms only) ---
   - { action: shell, resource: "python3 -m pytest *", effect: allow }
+  - action: shell
+    resource: "*-m pytest*"
+    effect: allow
+  - { action: shell, resource: "source *",     effect: allow }
   - { action: shell, resource: "ruff check *",        effect: allow }
   - { action: shell, resource: "sh -n *",             effect: allow }
   - { action: shell, resource: "bash -n *",           effect: allow }

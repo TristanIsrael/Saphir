@@ -33,6 +33,10 @@ permissions:
     effect: allow
 
   - action: subagent
+    resource: "security"
+    effect: allow
+
+  - action: subagent
     resource: explore
     effect: allow
 ---
