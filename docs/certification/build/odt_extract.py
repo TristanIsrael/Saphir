@@ -34,7 +34,8 @@ Markdown conventions (supported subset, nothing else is emitted)
 * Plain paragraphs, pipe tables, ``- `` bullet lists (2-space nesting),
   fenced code blocks (``json`` or ``text``), ``![alt](images/x.png)``
   images whose alt text is the full "Figure N — ..." caption,
-  ``<!-- page-break -->`` markers, and the cover custom-style divs.
+  page-break markers (``DatPageBreak`` custom-style divs, see *Page
+  breaks*) and the cover custom-style divs.
 * Inline emphasis only: ``**bold**``, ``*italic*``, ``***both***``,
   `` `mono` ``.
 
@@ -56,12 +57,29 @@ ODT.
 Page breaks
 -----------
 * ``text:soft-page-break`` elements and paragraphs whose style chain sets
-  ``fo:break-before="page"`` produce a standalone ``<!-- page-break -->``
-  line at that position. A break at the start of a block is emitted before
-  the block; a break in the middle of a paragraph splits it into two
-  paragraphs with the marker between; a break inside a table or at an
-  image/caption boundary cannot be represented exactly and is approximated
-  (marker after the block) with a warning.
+  ``fo:break-before="page"`` produce a page-break marker at that position,
+  emitted as a pandoc custom-style div::
+
+      ::: {custom-style="DatPageBreak"}
+      PAGEBREAK
+      :::
+
+  (the ``PAGEBREAK`` line is a sentinel: an *empty* div is dropped by
+  pandoc, and a div with content survives as
+  ``text:p text:style-name="DatPageBreak"``). A break at the start of a
+  block is emitted before the block; a break in the middle of a paragraph
+  splits it into two paragraphs with the marker between; a break inside a
+  table or at an image/caption boundary cannot be represented exactly and
+  is approximated (marker after the block) with a warning.
+
+  The marker form is a pandoc 3.1.3 limitation, verified empirically: the
+  ODT writer DROPS raw ODF content (both ``RawBlock`` and ``RawInline``,
+  fenced as `````{=odt}``` or `````{=odftext}``` -- the raw blocks are
+  parsed into the AST but never written) as well as HTML comments, so no
+  raw XML can be carried through the Markdown. ``odt_fixup.py`` replaces
+  every ``DatPageBreak`` paragraph with the canonical break paragraph
+  (a ``Text_20_body`` paragraph containing a ``text:soft-page-break``
+  element); the derived template carries the ``DatPageBreak`` style.
 
 Self-verification
 -----------------
@@ -178,7 +196,15 @@ OFFICE_AUTOMATIC_STYLES = q(NS_OFFICE, "automatic-styles")
 OFFICE_STYLES = q(NS_OFFICE, "styles")
 OFFICE_FONT_FACE_DECLS = q(NS_OFFICE, "font-face-decls")
 
-PAGE_BREAK = "<!-- page-break -->"
+# pandoc 3.1.3 drops HTML comments and raw ODF blocks from ODT output, so
+# page breaks are carried by a custom-style div with a sentinel line (an
+# empty div would be dropped). odt_fixup.py turns the resulting
+# DatPageBreak paragraphs into soft-page-break paragraphs.
+PAGE_BREAK_DIV = [
+    '::: {custom-style="DatPageBreak"}',
+    "PAGEBREAK",
+    ":::",
+]
 COVERAGE_THRESHOLD = 0.98
 
 
@@ -507,7 +533,7 @@ class Emitter:
             fs.images += 1
 
     def emit_pagebreak(self, soft: bool) -> None:
-        self.emit_block("pagebreak", [PAGE_BREAK])
+        self.emit_block("pagebreak", list(PAGE_BREAK_DIV))
         if soft:
             self.stats.soft_breaks += 1
         else:
@@ -1176,7 +1202,7 @@ def markdown_dir_text(md_dir: Path) -> str:
         t = f.read_text(encoding="utf-8")
         t = re.sub(r"^:::.*$", "", t, flags=re.MULTILINE)
         t = re.sub(r"^```.*$", "", t, flags=re.MULTILINE)
-        t = t.replace(PAGE_BREAK, " ")
+        t = re.sub(r"^PAGEBREAK$", "", t, flags=re.MULTILINE)
         t = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", t)
         t = re.sub(r"^#{1,6}\s+", "", t, flags=re.MULTILINE)
         t = re.sub(r"^\s*-\s+", "", t, flags=re.MULTILINE)

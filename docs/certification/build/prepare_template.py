@@ -168,8 +168,9 @@ PANDOC_AUTO_SLOTS = frozenset(
     }
 )
 
-# Style names the pandoc ODT writer references in the output body and
-# that must therefore exist in the reference doc's styles.xml.
+# Style names that must exist in the reference doc's styles.xml: either
+# referenced by the pandoc ODT writer in the output body, or by the
+# extracted sources (DatPageBreak page-break marker divs).
 PANDOC_REFERENCED = (
     "Heading_20_1",
     "Heading_20_2",
@@ -192,6 +193,7 @@ PANDOC_REFERENCED = (
     "FigureCaption",
     "Figure",
     "Caption",
+    "DatPageBreak",
 )
 
 MIMETYPE = b"application/vnd.oasis.opendocument.text"
@@ -410,6 +412,35 @@ def build_added_styles(code_style: ET.Element) -> list[ET.Element]:
         },
     )
     out.append(fc)
+
+    # Page-break marker style. odt_extract.py emits page breaks as
+    # ``::: {custom-style="DatPageBreak"}`` divs (pandoc 3.1.3 drops raw
+    # ODF blocks and HTML comments); odt_fixup.py replaces the resulting
+    # paragraphs with soft-page-break paragraphs. Zero margins and a tiny
+    # font keep the un-fixed marker visually inert.
+    pb = make_style(
+        "DatPageBreak", "paragraph", parent="Text_20_body", display="Dat PageBreak"
+    )
+    add_props(
+        pb,
+        "paragraph-properties",
+        {
+            "margin-top": "0in",
+            "margin-bottom": "0in",
+            "text-indent": "0in",
+            "line-height": "100%",
+        },
+    )
+    add_props(
+        pb,
+        "text-properties",
+        {
+            "font-size": "0.1pt",
+            "font-size-asian": "0.1pt",
+            "font-size-complex": "0.1pt",
+        },
+    )
+    out.append(pb)
 
     # Parent of pandoc's fr1/fr2 graphic auto-styles (undefined even in
     # pandoc's own default reference; defined here for well-formedness).
