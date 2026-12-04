@@ -103,7 +103,44 @@ Consequences:
 | PDF table of contents shows stale page numbers | The TOC is a protected field; the build refreshes it via the UNO step. If using a plain `soffice --convert-to pdf`, open the ODT in the LibreOffice GUI once and update the index (right-click → Update Index) |
 | `pandoc` not found after install | PATH issue; the binary is `/usr/bin/pandoc` |
 
-## 8. Running the build (once the environment is ready)
+## 8. Security constraints (from the Security audit of this environment)
+
+The environment audit (2026-12-04, tracked as SEC-101…SEC-106) approved this
+toolchain **with conditions**. The pipeline's safety relies on the following
+controls — they are documented here so they survive environment changes:
+
+- **Trusted-input boundary**: the ODT template and the Markdown sources are
+  *trusted internal certification artifacts*. The installed pandoc (3.1.3) and
+  LibreOffice (24.2.7) carry known unpatched-for-noble CVEs that are only
+  exploitable through **untrusted input** (crafted office documents, HTML
+  iframes). **Never run this pipeline on externally-sourced documents.**
+  (SEC-101, SEC-102, SEC-103.)
+- **No Java**: do not install a JVM on this workstation — the dominant 2026
+  LibreOffice RCE chains require a Java runtime. Keep it absent. (SEC-103.)
+- **No `--extract-media`**: the build never invokes pandoc with
+  `--extract-media` (pandoc 3.1.3 file-write CVEs). (SEC-101.)
+- **Isolated LibreOffice profile**: `soffice --headless` always runs with a
+  dedicated `-env:UserInstallation=file:///<build output dir>/lo-profile` so it
+  never loads user macros or profile settings. (SEC-104.)
+- **No shell**: every external command in the build scripts is invoked with an
+  argument list (`shell=False`); no `os.system`, no `shell=True`. (SEC-104.)
+- **Re-audit on code landing**: the build scripts and the `build-dat` skill
+  must pass a code-level security re-audit (Bandit + ruff + manual review)
+  **before the first certification deliverable is produced** from this host.
+  (SEC-104.)
+
+Tracked items & deadlines:
+
+| ID | Severity | Item | Deadline |
+|---|---|---|---|
+| SEC-101 | Medium | pandoc 3.1.3 file-write CVEs (fixed upstream 3.1.4, no noble backport) — trusted-input boundary + no `--extract-media` + track noble backport | before first deliverable |
+| SEC-102 | Low | pandoc CVE-2025-51591 (HTML iframe SSRF) — not applicable to ODT input; `--sandbox` if HTML ever ingested | track |
+| SEC-103 | Medium | LibreOffice 24.2.7 — Nov-2026 TDF CVE batch not backported to noble; neutralized by trusted input + no JVM | before any non-internal document processing |
+| SEC-104 | Medium | Trust boundary codified + code-level audit of build scripts & skill | before first deliverable |
+| SEC-105 | Low | WeasyPrint 70.0 in `/opt/python` (pre-existing, used by the GUI report renderer, **not** by this pipeline) — pin & review | track |
+| SEC-106 | Low (resolved) | UNO interpreter — verified: `/usr/bin/python3` is 3.12.3 and imports `uno` correctly; the 3.13.15 interpreter in `/opt/python` is a different environment | resolved 2026-12-04 |
+
+## 9. Running the build (once the environment is ready)
 
 ```sh
 # from the repository root
