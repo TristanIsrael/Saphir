@@ -32,6 +32,9 @@ Makefile*
 *.qm
 *.prl
 
+# MacOS files
+.DS_Store
+
 # Qt unit tests
 target_wrapper.*
 
