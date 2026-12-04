@@ -38,7 +38,9 @@ Non protégé
 Document établi à partir de la documentation technique des projets Saphir et Safecor
 :::
 
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 # Historique des versions
 
@@ -53,6 +55,8 @@ Ce dossier d'architecture a été constitué à partir de la documentation techn
 
 Ce document a vocation à être complété et enrichi (schémas réseau détaillés, analyse de risques formelle, procédures d'exploitation de sécurité, etc.) en fonction des exigences précisées par l'autorité d'homologation.
 
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 # Sommaire

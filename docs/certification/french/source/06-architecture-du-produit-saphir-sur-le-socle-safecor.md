@@ -1,4 +1,6 @@
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 # 6. Architecture du produit SAPHIR sur le socle SAFECOR
 
@@ -20,7 +22,9 @@ Interface utilisateur principale, elle contient l'interface graphique (GUI) et l
 
 Interface utilisateur secondaire présentant à l'utilisateur un navigateur de fichiers listant les fichiers 
 
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 prévisualisables présents sur le support analysé. Lorsque l'utilisateur sélectionne un fichier, celui-ci est chargé et affiché à l'écran.
 
@@ -55,7 +59,9 @@ Composant dédié à l'analyse antivirale par le moteur ESET.
 | Socle logiciel | Antivirus | ESET « vanilla », empaqueté pour Ubuntu. |
 | Socle logiciel | Environnement virtualisé | Conteneur LXC Debian : ESET étant lié à la glibc et Alpine Linux ne fournissant que MUSL, un environnement Debian est embarqué dans le domaine utilisateur et ESET y est installé. |
 
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 ## 6.5 Analyse du bénéfice sécurité de la double analyse antivirale
 

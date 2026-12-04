@@ -1,4 +1,6 @@
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 # 9. Journalisation, supervision et diagnostic
 

@@ -1,4 +1,6 @@
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 # 12. Prérequis matériels et compatibilité
 

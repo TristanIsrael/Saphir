@@ -1,4 +1,6 @@
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 # 10. Déploiement et infrastructure de support
 
@@ -38,7 +40,9 @@ Selon le contexte (connexion à Internet, miroir local, démarrage réseau), dif
 | Dépôts (REPOSITORIES) | 192.168.10.3 | Serveur HTTP servant les paquets Alpine (APK). |
 | Admin | 192.168.10.250 | Poste d'administration permettant d'installer et configurer l'infrastructure de déploiement. |
 
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 L'infrastructure peut être déployée à des fins de développement et de test via Docker Compose (profils « network_boot », « local_mirror », « offline »), ou en exploitation via un déploiement assisté Ansible. Dans ce dernier cas, un compte dédié au déploiement (par exemple « ansible ») doit être créé, disposant temporairement des droits nécessaires, puis impérativement désactivé à l'issue du déploiement.
 
@@ -66,7 +70,9 @@ Le processus d’installation et de mise à jour se déroule de la façon suivan
 
 - Téléchargement de l’image ISO depuis de dépôt officiel ou local.
 
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 - Vérification de son intégrité par calcul et comparaison du hash.
 - Création d’une clé USB d’installation à partir de l’image ISO (le poste doit avoir le logiciel idoine installé, par exemple *Rufus*).

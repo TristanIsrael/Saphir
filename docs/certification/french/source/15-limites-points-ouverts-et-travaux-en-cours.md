@@ -1,4 +1,6 @@
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 # 15. Limites, points ouverts et travaux en cours
 

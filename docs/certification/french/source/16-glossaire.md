@@ -1,4 +1,6 @@
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 # 16. Glossaire
 
@@ -29,4 +31,6 @@
 | XEN | Hyperviseur de type 1 (bare-metal) utilisé par le socle SAFECOR pour la virtualisation et l'isolation des domaines. |
 | XenBus | Bus de communication interne de l'hyperviseur XEN entre le Dom0 et les domaines invités. |
 
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::

@@ -16,7 +16,9 @@ Sa mise en œuvre au sein de l'organisation permet de réduire significativement
 - Génération d'un rapport d'analyse et d'un journal complet, copiés sur le support de destination.
 - Interface graphique proposant trois thèmes (clair, sombre, basse visibilité).
 
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 - Nettoyage complet du système entre deux analyses (conséquence directe du caractère « stateless » du socle SAFECOR — voir §3.3).
 - Prévisualisation sécurisée des fichiers présents sur le support analysé (si activé dans la configuration).

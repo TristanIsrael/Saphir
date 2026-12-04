@@ -1,4 +1,6 @@
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 # 7. Durcissement, intégrité et gestion des droits
 
@@ -26,7 +28,9 @@ Les fichiers de configuration d'un service, ainsi que les fichiers qu'il crée, 
 
 - Un service n'est pas autorisé à lister, lire ou modifier les fichiers de configuration d'un autre 
 
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 - service.
 - Un service n'est pas autorisé à lister, lire ou modifier les fichiers de configuration du système d'exploitation.
@@ -63,7 +67,9 @@ Pour exfiltrer des données depuis le support de stockage externe, il faudrait q
 
 Si des fichiers sont lus depuis un support de stockage externe, ils sont copiés dans le stockage local. La création du stockage local est réalisée par le Dom0 lors du démarrage du système. Concrètement il s’agit 
 
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 d’un fichier de données brut et chiffré dont la clé est générée aléatoirement pendant la séquence de démarrage et n’est jamais conservée. Le fichier est détruit lors de l’extinction du système.
 

@@ -1,4 +1,6 @@
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 # 5. Architecture technique détaillée du socle SAFECOR
 
@@ -19,7 +21,9 @@ La stratégie de « rupture de protocole » (voir §4.2) est appliquée de faço
 
 Cette capture est réalisée par la fonctionnalité de PCI passthrough fournie par l'hyperviseur XEN. 
 
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 L'activation d'IOMMU (VT-d chez Intel, AMD-Vi chez AMD) est impérative pour garantir une bonne isolation mémoire et matérielle.
 
@@ -33,7 +37,9 @@ Le Domain0 fournit les services de bas niveau aux domaines : disques, entrées e
 
 ![Figure 3 — Architecture du Domain0](images/figure-3-architecture-du-domain0.png)
 
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 | Service | Rôle |
 | --- | --- |
@@ -69,7 +75,9 @@ Le domaine pilote « sys-usb » est un DomU dédié à l'interface USB. C'est l'
 - lecture d'un fichier depuis un périphérique USB ;
 - écriture d'un fichier vers un périphérique USB ;
 
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 - montage d'un fichier image de stockage virtuel (ISO, vmdk, etc.).
 
@@ -105,7 +113,9 @@ Le chiffrement repose sur cryptsetup (LUKS) et une clé AES-512 XTS éphémère 
 
 Lors du provisionnement du système, le stockage local est créé sous « /usr/lib/safecor/packages » et contient l'ensemble des paquets du produit et de leurs dépendances (paquets Alpine uniquement). Une fois tous les paquets téléchargés dans le dépôt, celui-ci est signé avec une clé locale, propre à chaque 
 
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 installation.
 

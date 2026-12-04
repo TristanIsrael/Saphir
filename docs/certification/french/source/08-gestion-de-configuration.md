@@ -1,4 +1,6 @@
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 # 8. Gestion de configuration
 
@@ -55,7 +57,9 @@ Exemple de fichier de topologie :
                 "swap_size": 4096,
 ```
 
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 ```text
                 "has_gui": 1
@@ -103,7 +107,9 @@ Pour un parc hétérogène (tablettes, ordinateurs de tailles d'écran diverses,
 
 Un paramètre défini à la fois dans la topologie et sur la ligne de commande noyau (image ISO ou démarrage réseau) est résolu en faveur de la ligne de commande. En l'absence de configuration correspondant au poste, la configuration par défaut (paramètres hors section « configurations ») s'applique.
 
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 ## 8.4 Configuration ad-hoc
 

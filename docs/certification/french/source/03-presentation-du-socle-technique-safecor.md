@@ -1,4 +1,6 @@
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 # 3. Présentation du socle technique SAFECOR
 
@@ -34,7 +36,9 @@ Le socle repose principalement sur Alpine Linux, Mosquitto, XOrg et Python.
 - XOrg est le serveur d'affichage graphique utilisé pour restituer l'interface des composants métier.
 - Python est le langage utilisé pour l'API et les contrôleurs, sans chaîne de compilation imposée.
 
-<!-- page-break -->
+::: {custom-style="DatPageBreak"}
+PAGEBREAK
+:::
 
 ### 3.2.2 Protocoles standards
 
