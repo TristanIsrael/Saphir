@@ -83,3 +83,7 @@ setup/packages/saphir/.DS_Store
 # Code coverage
 **/.coverage
 .coverage
+
+# DAT certification build artifacts (regenerable via docs/certification/build/build.py)
+docs/certification/templates/
+docs/certification/*/output/
