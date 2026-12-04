@@ -20,7 +20,7 @@ What is produced
 ``<language>/source/`` contains:
 
 * ``00-front.md`` -- the front matter: cover paragraphs (each kept as a
-  pandoc ``::: {custom-style="Pn"}`` div so the ODT generator can restore
+  pandoc ``::: {custom-style="CoverN"}`` div so the ODT generator can restore
   the exact template style), the unnumbered H1 sections ("Historique des
   versions" + version table, "Avertissement...", "Sommaire").
 * ``NN-<slug>.md`` -- one file per numbered H1 chapter (e.g.
@@ -528,6 +528,19 @@ class Emitter:
     def warn(self, message: str) -> None:
         self.warnings.add(message)
 
+    def cover_style(self, style: str) -> str:
+        """Map a cover paragraph style (P1..P15) to its Cover# alias.
+
+        The pandoc reference template (prepare_template.py) carries the
+        cover styles under the names ``Cover1``..``Cover15`` because the
+        raw names ``P1``..``P6`` collide with pandoc's own auto-styles.
+        Non-cover styles are returned unchanged.
+        """
+        m = re.fullmatch(r"P(\d+)", style)
+        if m and 1 <= int(m.group(1)) <= 15:
+            return f"Cover{m.group(1)}"
+        return style
+
     # -- code blocks ---------------------------------------------------------
 
     def flush_code(self) -> None:
@@ -718,7 +731,7 @@ class Emitter:
             if self.cover_mode and style:
                 self.emit_block(
                     "div",
-                    [f'::: {{custom-style="{style}"}}', text, ":::"],
+                    [f'::: {{custom-style="{self.cover_style(style)}"}}', text, ":::"],
                 )
             else:
                 if self.cover_mode:

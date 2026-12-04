@@ -1,40 +1,40 @@
-::: {custom-style="P2"}
+::: {custom-style="Cover2"}
 DOSSIER D'ARCHITECTURE TECHNIQUE
 :::
 
-::: {custom-style="P3"}
+::: {custom-style="Cover3"}
 En vue de l'homologation de sécurité
 :::
 
-::: {custom-style="P5"}
+::: {custom-style="Cover5"}
 Produit **SAPHIR**
 :::
 
-::: {custom-style="P6"}
+::: {custom-style="Cover6"}
 Station blanche de décontamination de supports amovibles
 :::
 
-::: {custom-style="P7"}
+::: {custom-style="Cover7"}
 Bâti sur le socle technique **SAFECOR**
 :::
 
-::: {custom-style="P9"}
+::: {custom-style="Cover9"}
 Version du document : 2
 :::
 
-::: {custom-style="P10"}
+::: {custom-style="Cover10"}
 Date : 28 juillet 2026
 :::
 
-::: {custom-style="P11"}
+::: {custom-style="Cover11"}
 Non protégé
 :::
 
-::: {custom-style="P13"}
+::: {custom-style="Cover13"}
 Éditeur : Tristan Israël
 :::
 
-::: {custom-style="P14"}
+::: {custom-style="Cover14"}
 Document établi à partir de la documentation technique des projets Saphir et Safecor
 :::
 
