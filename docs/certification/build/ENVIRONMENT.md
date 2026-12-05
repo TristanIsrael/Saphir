@@ -127,7 +127,16 @@ controls — they are documented here so they survive environment changes:
 - **Re-audit on code landing**: the build scripts and the `build-dat` skill
   must pass a code-level security re-audit (Bandit + ruff + manual review)
   **before the first certification deliverable is produced** from this host.
-  (SEC-104.)
+  (SEC-104 — **satisfied 2026-12-05**: code-level re-audit APPROVED; no
+  shell, no `--extract-media`, isolated profiles on every soffice call, zip
+  traversal validation, default-XML parsing only, loopback-only network, no
+  secrets, UNO client pinned to `/usr/bin/python3`. Bandit was unavailable in
+  this environment; the equivalent manual review was performed and `ruff
+  check` passes.)
+- **Loopback UNO socket (accepted residual risk)**: the PDF export starts a
+  transient, loopback-only, unauthenticated UNO socket on an ephemeral port
+  and tears the whole process group down in `finally` (SEC-110). Hardening
+  (Unix-domain socket or UNO token) is tracked in the backlog, optional.
 
 Tracked items & deadlines:
 
@@ -136,9 +145,11 @@ Tracked items & deadlines:
 | SEC-101 | Medium | pandoc 3.1.3 file-write CVEs (fixed upstream 3.1.4, no noble backport) — trusted-input boundary + no `--extract-media` + track noble backport | before first deliverable |
 | SEC-102 | Low | pandoc CVE-2025-51591 (HTML iframe SSRF) — not applicable to ODT input; `--sandbox` if HTML ever ingested | track |
 | SEC-103 | Medium | LibreOffice 24.2.7 — Nov-2026 TDF CVE batch not backported to noble; neutralized by trusted input + no JVM | before any non-internal document processing |
-| SEC-104 | Medium | Trust boundary codified + code-level audit of build scripts & skill | before first deliverable |
+| SEC-104 | Medium (resolved) | Trust boundary codified + code-level audit of build scripts & skill | **resolved 2026-12-05** (code re-audit APPROVED) |
 | SEC-105 | Low | WeasyPrint 70.0 in `/opt/python` (pre-existing, used by the GUI report renderer, **not** by this pipeline) — pin & review | track |
 | SEC-106 | Low (resolved) | UNO interpreter — verified: `/usr/bin/python3` is 3.12.3 and imports `uno` correctly; the 3.13.15 interpreter in `/opt/python` is a different environment | resolved 2026-12-04 |
+| SEC-110 | Low | Transient loopback-only unauthenticated UNO socket in `export_pdf.py` (TOCTOU port reservation + no auth); local-only, self-terminating, trusted single-user host — accepted residual risk; optional hardening (Unix socket / UNO token) in backlog | accepted 2026-12-05 |
+| SEC-111 | Info | ElementTree internal-entity (billion-laughs) DoS inherent to stdlib parsing; external entities never resolved (verified); fully mitigated by the trusted-input boundary | no action |
 
 ## 9. Running the build (once the environment is ready)
 
