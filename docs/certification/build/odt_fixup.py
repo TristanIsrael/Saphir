@@ -16,14 +16,30 @@ Operations (calibrated by docs/certification/build/GATE_REPORT.md)
 1. **Page breaks.** The extracted sources carry page breaks as
    ``::: {custom-style="DatPageBreak"}`` divs (pandoc 3.1.3 drops raw
    ODF blocks and HTML comments -- verified empirically, see the
-   odt_extract.py docstring). Every ``DatPageBreak`` paragraph is
-   replaced by the canonical break paragraph: a ``Text_20_body``
-   paragraph containing a ``text:soft-page-break`` element. The two
-   markers that precede the front-matter headings "Historique des
-   versions" and "Sommaire" are dropped instead, because those
-   paragraphs get the canonical break-before styles (operation 2).
-   Total page-break mechanisms: 30 explicit + 2 style-based = 32,
-   matching the 32 extraction markers (15 soft + 17 hard).
+   odt_extract.py docstring). Each of the 32 markers is matched 1:1
+   against the canonical break inventory (derived from the canonical
+   ODT at run time: 17 elements whose style carries
+   ``fo:break-before="page"`` + 15 non-TOC ``text:soft-page-break``
+   elements) by anchor text, and materialized with the canonical
+   mechanism:
+   - the 17 **hard** breaks become break-before styles: the two
+     front-matter ones are the demotion styles of operation 2
+     (markers dropped there), the 15 chapter headings get verbatim
+     clones of the canonical P30/P45 auto-styles (renamed
+     ``DatP30``/``DatP45``; P45 additionally zeroes the heading
+     margin-top, exactly like the canonical);
+   - the 15 **soft** breaks become ``text:soft-page-break`` elements
+     at the canonical position: first content child of the anchored
+     paragraph/heading/caption/list-item (after a leading
+     ``text:bookmark-start`` when present), or a direct child of
+     ``table:table`` immediately before the anchored row (2 row
+     breaks, the canonical TFTP and "sheep-dip" glossary rows).
+   Measured on LibreOffice 24.2: ``text:soft-page-break`` is ignored
+   by the layout engine in BOTH the canonical and the output
+   (removing the 15 canonical soft breaks leaves the rendered page
+   count and every chapter position unchanged). The 17 hard breaks
+   are the only effective page breaks in both documents; the soft
+   elements are carried for document-level fidelity.
 2. **Front-matter headings.** In the canonical ODT the three
    unnumbered H1 titles are ``text:p`` (not ``text:h``) using the
    "orphelin" style family, whose ``default-outline-level=""`` keeps
@@ -39,18 +55,25 @@ Operations (calibrated by docs/certification/build/GATE_REPORT.md)
    right after the "Sommaire" paragraph: the canonical TOC element
    with an emptied ``text:index-body`` (the UNO refresh in
    export_pdf.py rebuilds the entries from the actual headings, whose
-   text already carries the literal numbers) and without the
-   ``index-title-template`` (it references ``Contents_20_Heading``,
-   absent from the template, and the canonical TOC has no title).
-   The canonical's ``Sect1`` section style (referenced by the field)
+   text already carries the literal numbers) and with the canonical
+   empty ``index-title-template`` kept verbatim (it references
+   ``Contents_20_Heading``, absent from styles.xml in the canonical
+   too; the empty template suppresses LibreOffice's default
+   "Table of Contents" title line on refresh). The canonical's ``Sect1`` section style (referenced by the field)
    is copied into the output's automatic styles.
 4. **Tables.** pandoc generates borderless table styles; the
    canonical table look (full 0.5pt solid #000000 grid, header row
    with #1f3864 background and white bold 9.5pt text, body 9.5pt) is
-   injected into pandoc's ``Table1``/``TableHeaderRowCell``/
+   injected into pandoc's ``TableHeaderRowCell``/
    ``TableRowCell`` auto-styles, and ``Table_20_Heading``/
    ``Table_20_Contents`` in styles.xml are adjusted (white 9.5pt /
-   9.5pt) to match the canonical P17/P18 looks.
+   9.5pt) to match the canonical P17/P18 looks. pandoc also sizes
+   every table at 100% of the text width with equal proportional
+   columns, which makes the cell text wrap differently (taller
+   rows, shifted pagination); each table is therefore matched 1:1
+   with the canonical document (document order, first-cell text)
+   and its table/column auto-styles are rewritten with the
+   canonical fixed widths and margins.
 5. **Image frames.** pandoc sizes frames from pixel dimensions; the
    canonical frame sizes (15.921/15.175/14.182/15.921 cm wide for
    Figure 1..4) are restored by matching the "Figure N" caption,
@@ -68,10 +91,11 @@ Operations (calibrated by docs/certification/build/GATE_REPORT.md)
 8. **Self-verification** (hard failure, non-zero exit, printed
    report): zip integrity, 72 numbered headings (17/48/7), the 3
    demoted front-matter titles, protected TOC field after "Sommaire",
-   19 bordered tables, 4 captioned image frames with canonical sizes,
-   10 cover paragraphs, sequence-decls + use-soft-page-breaks, 32
-   page-break mechanisms, no duplicate style names, no leftover
-   markers, no unreferenced media.
+   19 bordered tables with the canonical table/column widths, 4
+   captioned image frames with canonical sizes, 10 cover paragraphs,
+   sequence-decls + use-soft-page-breaks, 32 page-break mechanisms
+   (15 soft + 17 hard), no duplicate style names, no leftover markers,
+   no unreferenced media.
 
 Discovery findings (pandoc 3.1.3, empirical -- do not guess)
 ------------------------------------------------------------
@@ -86,8 +110,23 @@ Discovery findings (pandoc 3.1.3, empirical -- do not guess)
 * pandoc's heading bookmarks are unique auto identifiers (slugified
   titles, 75/75 unique for French), so TOC hyperlinks refreshed by
   LibreOffice resolve correctly.
+* pandoc sizes every table at 100% of the text width with equal
+  proportional columns (``style:rel-column-width="N*"``), while the
+  canonical tables carry fixed per-column widths (up to 17.12 cm,
+  wider than the 15.92 cm text area). The equal columns wrap the cell
+  text differently, making rows taller and shifting the pagination
+  (measured +3 pages). The canonical fixed widths are therefore
+  restored per table.
 * The canonical has 16 ``text:soft-page-break`` elements; 15 are
   extracted as markers (the 16th sits inside a TOC-entry hyperlink).
+* Measured on LibreOffice 24.2.7.2 (Alpine): ``text:soft-page-break``
+  has no layout effect -- standalone or inline, in the canonical or
+  in the pandoc output. Removing the 15 non-TOC soft breaks from the
+  canonical leaves the rendered page count (35) and all 17 chapter
+  positions unchanged. Only the 17 ``fo:break-before`` style breaks
+  are effective (verified: a clone of the canonical P45 style moves
+  "14. Démarche qualité et tests" to the top of a new page, while an
+  inline soft break on the same heading does not).
 * The canonical wraps every heading in single-item
   ``text:list[Numbering_20_123]`` structures, but the extracted
   Markdown carries the numbers as literal text, so no numbering
@@ -130,6 +169,9 @@ def q(ns: str, local: str) -> str:
 T_P = q(NS_TEXT, "p")
 T_H = q(NS_TEXT, "h")
 T_SOFT_BREAK = q(NS_TEXT, "soft-page-break")
+T_BOOKMARK_START = q(NS_TEXT, "bookmark-start")
+T_LIST = q(NS_TEXT, "list")
+T_LIST_ITEM = q(NS_TEXT, "list-item")
 T_TOC = q(NS_TEXT, "table-of-content")
 T_TOC_SOURCE = q(NS_TEXT, "table-of-content-source")
 T_TITLE_TEMPLATE = q(NS_TEXT, "index-title-template")
@@ -160,6 +202,15 @@ FO_PADDING_TOP = q(NS_FO, "padding-top")
 FO_PADDING_BOTTOM = q(NS_FO, "padding-bottom")
 TABLE_ALIGN = q(NS_TABLE, "align")
 TABLE_STYLE_NAME = q(NS_TABLE, "style-name")
+T_TABLE = q(NS_TABLE, "table")
+T_COLUMN = q(NS_TABLE, "table-column")
+T_ROW = q(NS_TABLE, "table-row")
+T_CELL = q(NS_TABLE, "table-cell")
+S_TABLE_COL_PROPS = q(NS_STYLE, "table-column-properties")
+TABLE_COL_WIDTH = q(NS_STYLE, "column-width")
+TABLE_REL_COL_WIDTH = q(NS_STYLE, "rel-column-width")
+S_REL_WIDTH = q(NS_STYLE, "rel-width")
+FO_MARGIN_LEFT = q(NS_FO, "margin-left")
 DRAW_FRAME = q(NS_DRAW, "frame")
 SVG_WIDTH = q(NS_SVG, "width")
 SVG_HEIGHT = q(NS_SVG, "height")
@@ -178,7 +229,11 @@ ORPH = "Titre_20_1_20_-_20_orphelin"
 STY_HIST = "DatHistoriqueH1"  # orphelin + break-before + master Converted1
 STY_SOMM = "DatSommaireH1"  # orphelin + break-before
 MARKER_STYLE = "DatPageBreak"
-BREAK_STYLE = "Text_20_body"
+FIGURE_CAPTION = "FigureCaption"
+# Minimum length (chars) for a break-anchor text match, so that short
+# fragments ("service.", "installation.") still match their canonical
+# anchor without matching unrelated ones.
+MIN_BREAK_MATCH = 8
 
 # Front-matter unnumbered H1 titles (text:h in the pandoc output) and the
 # style each is demoted to. (style, break-before in canonical, marker
@@ -190,7 +245,6 @@ FRONT_TITLES = {
 }
 SOMMAIRE = "Sommaire"
 MAX_WIDTH_CM = 15.92
-CANON_TABLE_WIDTH = "15.875cm"
 BORDER = "0.5pt solid #000000"
 HEADER_BG = "#1f3864"
 TABLE_FONT_SIZE = "9.5pt"
@@ -207,7 +261,8 @@ EXPECTED = {
     "tables": 19,
     "frames": 4,
     "cover_paras": 10,
-    "explicit_breaks": 30,  # 32 markers - 2 moved to break-before styles
+    "soft_breaks": 15,  # text:soft-page-break elements (13 inline + 2 row)
+    "hard_breaks": 17,  # elements with a break-before style
 }
 
 
@@ -254,6 +309,12 @@ def text_of(el: ET.Element) -> str:
     return "".join(el.itertext()).strip()
 
 
+def norm_text(s: str) -> str:
+    """Normalize text for break-anchor matching (smart apostrophes,
+    whitespace runs)."""
+    return re.sub(r"\s+", " ", s.replace("\u2019", "'")).strip()
+
+
 def find_office_text(root: ET.Element) -> ET.Element:
     el = root.find(f"{OFFICE_BODY}/{OFFICE_TEXT}")
     if el is None:
@@ -286,16 +347,20 @@ def op_office_text(office_text: ET.Element, canon_content: ET.Element) -> None:
 
 
 def op_front_matter(
-    office_text: ET.Element, styles_root: ET.Element, content_auto: ET.Element
+    office_text: ET.Element,
+    styles_root: ET.Element,
+    content_auto: ET.Element,
+    breaks: list[dict],
 ) -> int:
     """Demote the 3 unnumbered H1s to text:p with the canonical styles.
 
     ``styles_root`` (styles.xml) is only read: the "orphelin" parent
     style lives there. The two new break-before auto-styles are
     appended to ``content_auto`` (content.xml automatic styles), like
-    the canonical P16/P25. Returns the number of DatPageBreak markers
-    removed (the ones preceding a demoted heading whose canonical
-    style breaks the page).
+    the canonical P16/P25. The two preceding DatPageBreak markers are
+    dropped (their hard breaks are carried by the demotion styles) and
+    marked as used in ``breaks``. Returns the number of markers
+    removed.
     """
     orph = style_by_name(styles_root, ORPH)
     if orph is None:
@@ -336,6 +401,15 @@ def op_front_matter(
             office_text.remove(prev)
             removed += 1
             insert_at -= 1
+            # the hard break is carried by the demotion style
+            for b in breaks:
+                if (
+                    not b["used"]
+                    and b["kind"] == "hard"
+                    and b["anchor"] == norm_text(title)
+                ):
+                    b["used"] = True
+                    break
         p = ET.Element(T_P)
         p.set(T_STYLE_NAME, style)
         for child in el:
@@ -376,8 +450,6 @@ def op_toc(
     source = toc.find(T_TOC_SOURCE)
     if source is None:
         fatal("canonical TOC has no text:table-of-content-source")
-    for tpl in source.findall(T_TITLE_TEMPLATE):
-        source.remove(tpl)  # references Contents_20_Heading (absent)
 
     # The field references the Sect1 section style (canonical auto style).
     sect1 = None
@@ -395,19 +467,247 @@ def op_toc(
     office_text.insert(idx + 1, toc)
 
 
-def op_pagebreaks(office_text: ET.Element) -> int:
-    """Replace DatPageBreak marker paragraphs with break paragraphs."""
-    count = 0
+def canonical_breaks(canon_content: ET.Element) -> list[dict]:
+    """Derive the canonical page-break inventory (32 records).
+
+    Scans the canonical content.xml for the two break mechanisms:
+    elements whose (automatic) style carries ``fo:break-before="page"``
+    (kind "hard"), and ``text:soft-page-break`` elements (kind
+    "inline" inside a paragraph/heading, kind "row" as a direct child
+    of ``table:table``). Each record carries a normalized ``anchor``
+    text used to match the extracted markers 1:1, and a ``used`` flag
+    for the consumption check. The 16th soft break (inside a TOC-entry
+    hyperlink) is skipped: the TOC body is rebuilt on refresh.
+    """
+    parents = {c: p for p in canon_content.iter() for c in p}
+
+    def in_toc(el: ET.Element) -> bool:
+        cur = parents.get(el)
+        while cur is not None:
+            if cur.tag == T_TOC:
+                return True
+            cur = parents.get(cur)
+        return False
+
+    bb_styles = {
+        st.get(S_NAME)
+        for st in canon_content.iter(S_STYLE)
+        if st.find(S_PARA_PROPS) is not None
+        and st.find(S_PARA_PROPS).get(FO_BREAK_BEFORE) == "page"
+    }
+    breaks: list[dict] = []
+    for el in canon_content.iter():
+        if el.tag in (T_P, T_H) and el.get(T_STYLE_NAME) in bb_styles:
+            breaks.append(
+                {
+                    "kind": "hard",
+                    "anchor": norm_text(text_of(el)),
+                    "canon_style": el.get(T_STYLE_NAME),
+                    "used": False,
+                }
+            )
+    for sb in canon_content.iter(T_SOFT_BREAK):
+        if in_toc(sb):
+            continue
+        parent = parents[sb]
+        if parent.tag == T_TABLE:
+            row = None
+            for c in list(parent)[list(parent).index(sb) + 1 :]:
+                if c.tag == T_ROW:
+                    row = c
+                    break
+            if row is None:
+                fatal("canonical row soft break has no following row")
+            breaks.append(
+                {
+                    "kind": "row",
+                    "anchor": norm_text(
+                        " | ".join("".join(c.itertext()) for c in row.iter(T_CELL))
+                    ),
+                    "used": False,
+                }
+            )
+        elif parent.tag in (T_P, T_H):
+            breaks.append(
+                {
+                    "kind": "inline",
+                    "anchor": norm_text(text_of(parent)),
+                    "used": False,
+                }
+            )
+        else:
+            fatal(f"unexpected soft-page-break context: {parent.tag}")
+    return breaks
+
+
+def _first_leaf_paragraph(lst: ET.Element) -> ET.Element | None:
+    """First text:p inside a (possibly nested) text:list structure."""
+    item = lst.find(T_LIST_ITEM)
+    if item is None:
+        return None
+    for ce in item:
+        if ce.tag == T_LIST:
+            return _first_leaf_paragraph(ce)
+        if ce.tag == T_P:
+            return ce
+    return None
+
+
+def _inject_soft_break(el: ET.Element) -> None:
+    """Insert a text:soft-page-break as the first content child of a
+    paragraph/heading, after a leading text:bookmark-start when present
+    (the canonical layout)."""
+    insert_at = 0
+    if el.tag == T_H and len(el) > 0 and el[0].tag == T_BOOKMARK_START:
+        insert_at = 1
+    el.insert(insert_at, ET.Element(T_SOFT_BREAK))
+
+
+def _match(breaks: list[dict], anchor: str) -> list[dict]:
+    """Unused break records whose anchor matches (substring either way)."""
+    out = []
+    for b in breaks:
+        if b["used"]:
+            continue
+        a = b["anchor"]
+        if min(len(a), len(anchor)) < MIN_BREAK_MATCH:
+            continue
+        if a in anchor or anchor in a:
+            out.append(b)
+    return out
+
+
+def _row_matches(table: ET.Element, b: dict) -> bool:
+    """True if any row of the table matches the row-break anchor."""
+    a = b["anchor"]
+    for row in table:
+        if row.tag != T_ROW:
+            continue
+        rowtext = norm_text(" | ".join("".join(c.itertext()) for c in row.iter(T_CELL)))
+        if min(len(a), len(rowtext)) >= MIN_BREAK_MATCH and (
+            a in rowtext or rowtext in a
+        ):
+            return True
+    return False
+
+
+def _insert_row_break(table: ET.Element, b: dict) -> None:
+    """Insert a text:soft-page-break before the row matched by b."""
+    a = b["anchor"]
+    for row in table:
+        if row.tag != T_ROW:
+            continue
+        rowtext = norm_text(" | ".join("".join(c.itertext()) for c in row.iter(T_CELL)))
+        if min(len(a), len(rowtext)) < MIN_BREAK_MATCH:
+            continue
+        if a in rowtext or rowtext in a:
+            table.insert(list(table).index(row), ET.Element(T_SOFT_BREAK))
+            return
+    fatal(f"canonical row break {a[:40]!r} not found in table")
+
+
+def _apply_hard_break(
+    heading: ET.Element,
+    b: dict,
+    content_auto: ET.Element,
+    canon_content: ET.Element,
+) -> None:
+    """Give the heading a verbatim clone of the canonical break-before
+    style (P30/P45, renamed DatP30/DatP45)."""
+    name = f"Dat{b['canon_style']}"
+    st = style_by_name(content_auto, name)
+    if st is None:
+        src = style_by_name(canon_content, b["canon_style"])
+        if src is None:
+            fatal(f"canonical style {b['canon_style']} not found")
+        st = copy.deepcopy(src)
+        st.set(S_NAME, name)
+        st.attrib.pop(q(NS_STYLE, "display-name"), None)
+        content_auto.append(st)
+    heading.set(T_STYLE_NAME, name)
+
+
+def op_pagebreaks(
+    office_text: ET.Element,
+    breaks: list[dict],
+    content_auto: ET.Element,
+    canon_content: ET.Element,
+) -> dict[str, int]:
+    """Materialize each DatPageBreak marker with the canonical mechanism.
+
+    A marker can anchor on three possible targets, disambiguated by
+    which one yields exactly one canonical break match: the element
+    after the marker (heading / paragraph / first list item), the
+    figure caption before it, or a row of the table before it (the two
+    row breaks sit at the paragraph-level position right after their
+    table). Returns the counts per mechanism.
+    """
+    stats = {"hard": 0, "inline": 0, "row": 0}
     children = list(office_text)
     for i, el in enumerate(children):
-        if el.tag == T_P and el.get(T_STYLE_NAME) == MARKER_STYLE:
-            p = ET.Element(T_P)
-            p.set(T_STYLE_NAME, BREAK_STYLE)
-            ET.SubElement(p, T_SOFT_BREAK)
-            office_text.remove(el)
-            office_text.insert(i, p)
-            count += 1
-    return count
+        if el.tag != T_P or el.get(T_STYLE_NAME) != MARKER_STYLE:
+            continue
+        nxt = children[i + 1] if i + 1 < len(children) else None
+        prv = children[i - 1] if i > 0 else None
+        if nxt is None:
+            fatal("DatPageBreak marker at end of document")
+
+        interps: list[tuple[str, ET.Element, list[dict]]] = []
+        if nxt.tag in (T_H, T_P) and not (
+            nxt.tag == T_P and nxt.get(T_STYLE_NAME) == MARKER_STYLE
+        ):
+            interps.append(("after", nxt, _match(breaks, norm_text(text_of(nxt)))))
+        elif nxt.tag == T_LIST:
+            leaf = _first_leaf_paragraph(nxt)
+            if leaf is not None:
+                interps.append(
+                    ("after", leaf, _match(breaks, norm_text(text_of(leaf))))
+                )
+        if (
+            prv is not None
+            and prv.tag == T_P
+            and prv.get(T_STYLE_NAME) == FIGURE_CAPTION
+        ):
+            interps.append(("caption", prv, _match(breaks, norm_text(text_of(prv)))))
+        if prv is not None and prv.tag == T_TABLE:
+            interps.append(
+                (
+                    "row",
+                    prv,
+                    [
+                        b
+                        for b in breaks
+                        if not b["used"] and b["kind"] == "row" and _row_matches(prv, b)
+                    ],
+                )
+            )
+
+        chosen = [it for it in interps if len(it[2]) == 1]
+        if len(chosen) != 1 or any(len(it[2]) > 1 for it in interps):
+            fatal(
+                f"ambiguous DatPageBreak marker: {len(chosen)} unique "
+                f"interpretation(s), "
+                f"{[(k, len(m)) for k, _, m in interps]}"
+            )
+        kind, target, matches = chosen[0]
+        b = matches[0]
+        b["used"] = True
+        if kind == "row":
+            _insert_row_break(target, b)
+            stats["row"] += 1
+        elif b["kind"] == "hard":
+            if target.tag != T_H:
+                fatal(
+                    f"hard break matched a non-heading element: "
+                    f"{norm_text(text_of(target))[:40]!r}"
+                )
+            _apply_hard_break(target, b, content_auto, canon_content)
+            stats["hard"] += 1
+        else:
+            _inject_soft_break(target)
+            stats["inline"] += 1
+        office_text.remove(el)
+    return stats
 
 
 def _set_cell_props(el: ET.Element, top: str, bottom: str, bg: str | None) -> None:
@@ -427,19 +727,10 @@ def _set_cell_props(el: ET.Element, top: str, bottom: str, bg: str | None) -> No
 
 
 def op_tables(final_content: ET.Element, final_styles: ET.Element) -> None:
-    """Give pandoc's borderless table styles the canonical look."""
+    """Give pandoc's borderless table cell styles the canonical look."""
     auto = final_content.find(OFFICE_AUTO)
     if auto is None:
         fatal("final content.xml has no office:automatic-styles")
-    t1 = style_by_name(auto, "Table1")
-    if t1 is None:
-        fatal("pandoc table style Table1 not found")
-    props = t1.find(S_TABLE_PROPS)
-    if props is None:
-        props = ET.SubElement(t1, S_TABLE_PROPS)
-    props.attrib.pop(q(NS_STYLE, "rel-width"), None)
-    props.set(TABLE_ALIGN, "left")
-    props.set(S_WIDTH, CANON_TABLE_WIDTH)
     hdr = style_by_name(auto, "TableHeaderRowCell")
     if hdr is None:
         fatal("pandoc table style TableHeaderRowCell not found")
@@ -476,6 +767,115 @@ def op_tables(final_content: ET.Element, final_styles: ET.Element) -> None:
         q(NS_FO, "font-size-complex"),
     ):
         tp.set(attr, TABLE_FONT_SIZE)
+
+
+def canonical_table_geometry(canon_content: ET.Element) -> list[dict]:
+    """Derive the canonical table geometry, in document order.
+
+    One record per canonical table: the normalized first-cell text
+    (used to match the pandoc tables 1:1), the table-level properties
+    (width, alignment, left margin) and the per-column widths, exactly
+    as stored in the canonical automatic styles.
+    """
+    styles = {st.get(S_NAME): st for st in canon_content.iter(S_STYLE)}
+    out: list[dict] = []
+    for t in find_office_text(canon_content).iter(T_TABLE):
+        tstyle = styles.get(t.get(TABLE_STYLE_NAME))
+        props = tstyle.find(S_TABLE_PROPS) if tstyle is not None else None
+        cols: list[str] = []
+        for col in t:
+            if col.tag != T_COLUMN:
+                continue
+            cs = styles.get(col.get(TABLE_STYLE_NAME))
+            cp = cs.find(S_TABLE_COL_PROPS) if cs is not None else None
+            cw = cp.get(TABLE_COL_WIDTH) if cp is not None else None
+            rcw = cp.get(TABLE_REL_COL_WIDTH) if cp is not None else None
+            cols.append(cw or rcw or "")
+        first = ""
+        for cell in t.iter(T_CELL):
+            first = norm_text(text_of(cell))
+            break
+        out.append(
+            {
+                "first": first,
+                "width": props.get(S_WIDTH) if props is not None else None,
+                "align": props.get(TABLE_ALIGN) if props is not None else None,
+                "margin_left": props.get(FO_MARGIN_LEFT) if props is not None else None,
+                "cols": cols,
+            }
+        )
+    return out
+
+
+def op_table_geometry(
+    office_text: ET.Element,
+    content_auto: ET.Element,
+    canon_tables: list[dict],
+) -> int:
+    """Give each table the exact geometry of its canonical counterpart.
+
+    pandoc writes the tables at 100% of the text width with equal
+    proportional columns, so the cell text wraps differently from the
+    canonical document (taller rows, shifted pagination). The tables
+    are matched 1:1 with the canonical geometry in document order,
+    verified by first-cell text and column count; the table and column
+    automatic styles are then rewritten with the canonical fixed widths
+    and margins. Returns the number of tables updated.
+    """
+    tables = list(office_text.iter(T_TABLE))
+    if len(tables) != len(canon_tables):
+        fatal(
+            f"table count mismatch: {len(tables)} in pandoc output, "
+            f"{len(canon_tables)} in canonical"
+        )
+    for i, (tbl, ct) in enumerate(zip(tables, canon_tables)):
+        first = ""
+        for cell in tbl.iter(T_CELL):
+            first = norm_text(text_of(cell))
+            break
+        if first != ct["first"]:
+            fatal(
+                f"table {i + 1} first cell does not match canonical: "
+                f"{first!r} != {ct['first']!r}"
+            )
+        cols = [c for c in tbl if c.tag == T_COLUMN]
+        if len(cols) != len(ct["cols"]):
+            fatal(
+                f"table {i + 1} column count mismatch: {len(cols)} != {len(ct['cols'])}"
+            )
+        tsn = tbl.get(TABLE_STYLE_NAME)
+        tstyle = style_by_name(content_auto, tsn) if tsn else None
+        if tstyle is None:
+            fatal(f"table style {tsn!r} not found")
+        props = tstyle.find(S_TABLE_PROPS)
+        if props is None:
+            props = ET.SubElement(tstyle, S_TABLE_PROPS)
+        props.attrib.pop(S_REL_WIDTH, None)
+        if ct["width"] is not None:
+            props.set(S_WIDTH, ct["width"])
+        if ct["align"] is not None:
+            props.set(TABLE_ALIGN, ct["align"])
+        else:
+            props.attrib.pop(TABLE_ALIGN, None)
+        if ct["margin_left"] is not None:
+            props.set(FO_MARGIN_LEFT, ct["margin_left"])
+        for col, width in zip(cols, ct["cols"]):
+            if not width:
+                fatal(f"table {i + 1} has no canonical column width")
+            csn = col.get(TABLE_STYLE_NAME)
+            cstyle = style_by_name(content_auto, csn) if csn else None
+            if cstyle is None:
+                fatal(f"table column style {csn!r} not found")
+            cp = cstyle.find(S_TABLE_COL_PROPS)
+            if cp is None:
+                cp = ET.SubElement(cstyle, S_TABLE_COL_PROPS)
+            cp.attrib.pop(TABLE_COL_WIDTH, None)
+            cp.attrib.pop(TABLE_REL_COL_WIDTH, None)
+            if width.endswith("*"):
+                cp.set(TABLE_REL_COL_WIDTH, width)
+            else:
+                cp.set(TABLE_COL_WIDTH, width)
+    return len(tables)
 
 
 def canonical_figure_sizes(canon_content: ET.Element) -> dict[int, tuple[float, float]]:
@@ -609,8 +1009,8 @@ def write_odt(path: Path, members: dict[str, bytes]) -> None:
 # ---------------------------------------------------------------------------
 
 
-def verify(output: Path) -> list[str]:
-    """Check the final ODT; return the list of failures (empty = OK)."""
+def verify(output: Path, canon_content: ET.Element) -> tuple[list[str], dict]:
+    """Check the final ODT; return (failures, status). Empty failures = OK."""
     fails: list[str] = []
     status: dict[str, tuple[bool, str]] = {}
 
@@ -675,6 +1075,12 @@ def verify(output: Path) -> list[str]:
     check("TOC field present", len(tocs) == 1, f"count={len(tocs)}")
     if tocs:
         check("TOC protected", tocs[0].get(TOC_PROTECTED) == "true")
+        src = tocs[0].find(T_TOC_SOURCE)
+        title_tpl = src.find(T_TITLE_TEMPLATE) if src is not None else None
+        check(
+            "TOC empty title template kept",
+            title_tpl is not None and len(list(title_tpl)) == 0,
+        )
         children = list(office_text)
         try:
             somm_idx = next(
@@ -708,6 +1114,36 @@ def verify(output: Path) -> list[str]:
         hp is not None and hp.get(FO_BORDER) == BORDER and hp.get(FO_BG) == HEADER_BG,
     )
     check("body cell borders", bp is not None and bp.get(FO_BORDER) == BORDER)
+
+    # Table geometry: canonical fixed widths and margins.
+    canon_tables = canonical_table_geometry(canon_content)
+    geo_ok, geo_detail = True, ""
+    if len(tables) != len(canon_tables):
+        geo_ok, geo_detail = False, f"{len(tables)} != {len(canon_tables)}"
+    else:
+        out_styles = {st.get(S_NAME): st for st in croot.iter(S_STYLE)}
+        for i, (tbl, ct) in enumerate(zip(tables, canon_tables)):
+            tstyle = out_styles.get(tbl.get(TABLE_STYLE_NAME) or "")
+            props = tstyle.find(S_TABLE_PROPS) if tstyle is not None else None
+            w = props.get(S_WIDTH) if props is not None else None
+            if w != ct["width"]:
+                geo_ok = False
+                geo_detail = f"table {i + 1} width {w!r} != {ct['width']!r}"
+                break
+            cols = [c for c in tbl if c.tag == T_COLUMN]
+            for col, cw in zip(cols, ct["cols"]):
+                cstyle = out_styles.get(col.get(TABLE_STYLE_NAME) or "")
+                cp = cstyle.find(S_TABLE_COL_PROPS) if cstyle is not None else None
+                got = None
+                if cp is not None:
+                    got = cp.get(TABLE_COL_WIDTH) or cp.get(TABLE_REL_COL_WIDTH)
+                if got != cw:
+                    geo_ok = False
+                    geo_detail = f"table {i + 1} column {got!r} != {cw!r}"
+                    break
+            if not geo_ok:
+                break
+    check("table geometry (canonical widths)", geo_ok, geo_detail)
 
     # Images: 4 frames, 4 captions, canonical sizes applied.
     frames = [
@@ -753,17 +1189,34 @@ def verify(output: Path) -> list[str]:
     first = next(iter(office_text), None)
     check("sequence-decls first", first is not None and first.tag == T_SEQ_DECLS)
 
-    # Page breaks: 30 explicit + 2 style-based = 32.
-    breaks = len(re.findall(r"<text:soft-page-break", content))
+    # Page breaks: 15 soft (text:soft-page-break elements) + 17 hard
+    # (elements whose style carries fo:break-before) = 32.
+    soft = len(re.findall(r"<text:soft-page-break", content))
     check(
-        "explicit page breaks",
-        breaks == EXPECTED["explicit_breaks"],
-        f"expected {EXPECTED['explicit_breaks']}, got {breaks}",
+        "soft page breaks",
+        soft == EXPECTED["soft_breaks"],
+        f"expected {EXPECTED['soft_breaks']}, got {soft}",
+    )
+    bb_styles = {
+        st.get(S_NAME)
+        for st in auto.iter(S_STYLE)
+        if st.find(S_PARA_PROPS) is not None
+        and st.find(S_PARA_PROPS).get(FO_BREAK_BEFORE) == "page"
+    }
+    hard = sum(
+        1
+        for el in office_text.iter()
+        if el.tag in (T_P, T_H) and el.get(T_STYLE_NAME) in bb_styles
     )
     check(
-        "page-break total (explicit + style)",
-        breaks + 2 == 32,
-        f"{breaks} + 2 != 32",
+        "hard page breaks (break-before)",
+        hard == EXPECTED["hard_breaks"],
+        f"expected {EXPECTED['hard_breaks']}, got {hard}",
+    )
+    check(
+        "page-break total (soft + hard)",
+        soft + hard == 32,
+        f"{soft} + {hard} != 32",
     )
 
     # Markers fully consumed.
@@ -864,11 +1317,20 @@ def main() -> int:
     register_namespaces(canon_raw)
     canon_content = ET.fromstring(canon_raw)
 
+    break_records = canonical_breaks(canon_content)
     op_office_text(office_text, canon_content)
-    removed = op_front_matter(office_text, final_styles, content_auto)
+    removed = op_front_matter(office_text, final_styles, content_auto, break_records)
     op_toc(office_text, canon_content, final_content)
-    breaks = op_pagebreaks(office_text)
+    pb_stats = op_pagebreaks(office_text, break_records, content_auto, canon_content)
+    unconsumed = [b for b in break_records if not b["used"]]
+    if unconsumed:
+        fatal(
+            f"{len(unconsumed)} canonical break(s) unmatched: "
+            f"{[b['anchor'][:30] for b in unconsumed]}"
+        )
     op_tables(final_content, final_styles)
+    canon_tables = canonical_table_geometry(canon_content)
+    tables_geo = op_table_geometry(office_text, content_auto, canon_tables)
     sizes = canonical_figure_sizes(canon_content)
     if len(sizes) < EXPECTED["frames"]:
         fatal(
@@ -887,7 +1349,7 @@ def main() -> int:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     write_odt(output_path, members)
 
-    fails, status = verify(output_path)
+    fails, status = verify(output_path, canon_content)
 
     print("=" * 64)
     print("DAT ODT fixup report")
@@ -902,10 +1364,14 @@ def main() -> int:
         f"  front-matter H1s demoted to text:p:        3 "
         f"({', '.join(sorted(FRONT_TITLES))})"
     )
-    print(f"  page-break markers dropped (style break-before): {removed}")
-    print(f"  page-break markers -> soft-page-break paras: {breaks}")
-    print("  TOC field injected after 'Sommaire': protected, empty body")
+    print(f"  page-break markers dropped (front-matter styles): {removed}")
+    print(f"  page-break markers -> break-before headings:      {pb_stats['hard']}")
+    print(f"  page-break markers -> inline soft-page-break:  {pb_stats['inline']}")
+    print(f"  page-break markers -> table-row soft-page-break: {pb_stats['row']}")
+    print("  TOC field injected after 'Sommaire': protected, empty body,")
+    print("  empty title template kept (suppresses the default title)")
     print(f"  table styles: borders {BORDER!r}, header bg {HEADER_BG}")
+    print(f"  table geometry from canonical: {tables_geo}/{len(canon_tables)}")
     print(
         f"  image frames resized to canonical:  {applied}/{EXPECTED['frames']}"
         f" (max width {MAX_WIDTH_CM} cm)"
