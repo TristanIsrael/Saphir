@@ -30,6 +30,40 @@ An `english/` directory follows the same layout when the English DAT exists;
 the build tooling is parameterized by language and the canonical ODT template
 is common to all languages.
 
+## System dependencies (prerequisites)
+
+The pipeline scripts are Python **standard-library only** — there is no
+`requirements.txt` for them. The external tools are **system packages** (apt),
+installed once per workstation:
+
+| Package | Minimum | Purpose |
+|---|---|---|
+| `pandoc` | 3.1 | Markdown -> ODT conversion |
+| `libreoffice-writer` | 24.2 | ODT -> PDF export, fidelity gate |
+| `python3-uno` | (matches LibreOffice) | UNO bridge: TOC refresh + PDF export (system Python only) |
+| `fonts-crosextra-carlito` | — | metric-compatible Calibri (document body font) |
+| `fonts-crosextra-caladea` | — | metric-compatible Cambria |
+
+```sh
+sudo apt-get update
+sudo apt-get install -y pandoc libreoffice-writer python3-uno \
+    fonts-crosextra-carlito fonts-crosextra-caladea
+```
+
+Quick verification (all must succeed):
+
+```sh
+pandoc --version | head -1            # >= 3.1
+soffice --version                     # >= 24.2
+/usr/bin/python3 -c "import uno"      # UNO on the system Python
+fc-match Calibri                      # -> Carlito
+```
+
+> **Note**: `fonts-crosextra-cousine` (metric-compatible Consolas) was not
+> available in the validated apt mirror; code blocks fall back to DejaVu Sans
+> Mono (cosmetic, limited to the JSON/topology listings). Full details,
+> font-fidelity notes and troubleshooting: `build/ENVIRONMENT.md`.
+
 ## Workflow
 
 1. **Edit** the Markdown sources in `<lang>/source/` (one file per chapter,
@@ -90,3 +124,6 @@ environment (trusted internal documents only, no JVM, no pandoc
 - All build scripts are standard-library only; the PDF export additionally
   uses the `uno` module, which `export_pdf.py` runs under the system Python
   (`/usr/bin/python3`, the only interpreter with the module).
+- The unit tests require **pytest** (already declared in
+  `python/gui/requirements-dev.txt`): run them with the GUI dev venv —
+  `python/gui/.venv/bin/python -m pytest docs/certification/build/tests/`.
