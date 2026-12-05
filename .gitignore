@@ -32,6 +32,11 @@ Makefile*
 *.qm
 *.prl
 
+# Re-include the DAT build skill (the Qt rule *build-* above matches its
+# directory name; the skill must be tracked).
+!.opencode/skills/build-dat/
+!.opencode/skills/build-dat/**
+
 # MacOS files
 .DS_Store
 
