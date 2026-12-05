@@ -44,6 +44,12 @@
 |----------|---------|
 | [`security/security-model.md`](security/security-model.md) | Sheep-dip threat model, defense layers, open integrity gaps, platform baseline |
 
+## Certification
+
+| Document | Concern |
+|----------|---------|
+| [`certification/README.md`](certification/README.md) | DAT (Dossier d'Architecture Technique): Markdown sources, on-demand ODT/PDF build pipeline (pandoc + LibreOffice), fidelity gate, environment & security constraints |
+
 ## Project status & trackers
 
 | Document | Concern |

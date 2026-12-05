@@ -149,5 +149,5 @@ python3 docs/certification/build/build.py french pdf   # ODT -> PDF (TOC refresh
 python3 docs/certification/build/build.py french all   # both, in order
 ```
 
-See `build/README.md` for the full usage, the supported Markdown subset, and
-`docs/certification/README.md` for the overall structure.
+See `docs/certification/README.md` for the full usage, the supported Markdown
+subset and the overall structure.
