@@ -1,8 +1,11 @@
 # Saphir — Project Status
 
 > **Status**: Living document
+>
 > **Last updated**: 2026-11-20
+>
 > **Audience**: developers working on the Saphir codebase
+>
 > **Scope**: the current state of the project — a short status summary, the feature & NFR coverage audit (spec vs. implementation), known issues & technical debt, and the GUI backlog & rule-debt tracker. This is the **single living status document**: on 2026-11-20 the former `implementation-coverage.md` and `gui-backlog.md` were merged into it.
 
 ## Related documents
