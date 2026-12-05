@@ -76,10 +76,12 @@ Page breaks
   ODT writer DROPS raw ODF content (both ``RawBlock`` and ``RawInline``,
   fenced as `````{=odt}``` or `````{=odftext}``` -- the raw blocks are
   parsed into the AST but never written) as well as HTML comments, so no
-  raw XML can be carried through the Markdown. ``odt_fixup.py`` replaces
-  every ``DatPageBreak`` paragraph with the canonical break paragraph
-  (a ``Text_20_body`` paragraph containing a ``text:soft-page-break``
-  element); the derived template carries the ``DatPageBreak`` style.
+  raw XML can be carried through the Markdown. ``odt_fixup.py`` matches
+  every ``DatPageBreak`` paragraph 1:1 against the canonical break
+  inventory (hard ``fo:break-before`` styles and
+  ``text:soft-page-break`` elements, by anchor text) and materializes it
+  with the canonical mechanism; the derived template carries the
+  ``DatPageBreak`` style.
 
 Self-verification
 -----------------
