@@ -14,14 +14,24 @@ Primary (UNO): an isolated LibreOffice instance is started
 headless with a UNO socket listener on a free 127.0.0.1 port and a
 dedicated user profile under the output directory
 (``<output dir>/lo-profile``). A small client script
-(``export_pdf_uno_client.py``) is then executed *explicitly under
-``/usr/bin/python3``* -- the only interpreter with the ``uno``
-module -- which connects to the listener, loads the ODT hidden,
-refreshes every ``DocumentIndex`` (this rebuilds the protected TOC
-field from the literal heading numbers), exports the PDF with the
+(``export_pdf_uno_client.py``) is then executed under the *resolved*
+UNO interpreter: ``/usr/bin/python3`` on Linux (the system
+interpreter with the ``uno`` module) and LibreOffice's bundled
+``Python.framework`` Python on macOS (there is no system
+``python3-uno`` package there); ``DAT_UNO_PYTHON`` overrides both.
+The client connects to the listener, loads the ODT hidden, refreshes
+every ``DocumentIndex`` (this rebuilds the protected TOC field from
+the literal heading numbers), exports the PDF with the
 ``writer_pdf_Export`` filter, and closes the document. The
 orchestrator terminates the LibreOffice instance in a ``finally``
 block, so no zombie process survives a failure.
+
+The fresh profile is seeded with a static font-substitution table
+(``profile-seed/registrymodifications.xcu``: Calibri -> Carlito,
+Calibri Light -> Carlito, Cambria -> Caladea, Consolas -> Cousine).
+macOS has no fontconfig aliasing, so LibreOffice needs the explicit
+table; on Linux it makes explicit what fontconfig already does
+(rendering is unchanged -- the same fonts are embedded).
 
 Fallback: if the UNO path fails for any reason (no ``uno`` module,
 LibreOffice unreachable, export error), a plain
@@ -42,6 +52,7 @@ other network access; stdlib only (the separate UNO client adds the
 ``uno`` module, which is part of the system LibreOffice binding).
 """
 
+import glob
 import json
 import os
 import re
@@ -53,10 +64,39 @@ import sys
 import urllib.request
 from pathlib import Path
 
-# The only interpreter on this system with the LibreOffice "uno"
-# module (system Python 3.12; the pipeline's other interpreters do
-# not ship it).
-UNO_PYTHON = "/usr/bin/python3"
+# Interpreter that runs the UNO client, per platform:
+# - Linux (and other Unix): /usr/bin/python3 -- the system Python that
+#   ships the "uno" module with the distro LibreOffice packages.
+# - macOS: LibreOffice bundles its own Python (Python.framework) which
+#   is the only interpreter with the "uno" module (there is no system
+#   python3-uno package on macOS).
+# DAT_UNO_PYTHON (an existing file) overrides the resolution.
+UNO_PYTHON_ENV = "DAT_UNO_PYTHON"
+DEFAULT_UNO_PYTHON = "/usr/bin/python3"
+
+# Standard LibreOffice locations on macOS (/Applications and the
+# Homebrew Caskroom staging directory).
+DARWIN_PYTHON_GLOBS = (
+    (
+        "/Applications/LibreOffice.app/Contents/Frameworks/"
+        "Python.framework/Versions/*/bin/python3"
+    ),
+    (
+        "/opt/homebrew/Caskroom/libreoffice/*/LibreOffice.app/Contents/"
+        "Frameworks/Python.framework/Versions/*/bin/python3"
+    ),
+)
+DARWIN_SOFFICE_GLOBS = (
+    "/Applications/LibreOffice.app/Contents/MacOS/soffice",
+    "/opt/homebrew/Caskroom/libreoffice/*/LibreOffice.app/Contents/MacOS/soffice",
+)
+
+# Static font-substitution seed applied to every fresh profile
+# (Calibri/Calibri Light -> Carlito, Cambria -> Caladea,
+# Consolas -> Cousine, always on).
+FONT_SEED = (
+    Path(__file__).resolve().parent / "profile-seed" / "registrymodifications.xcu"
+)
 CLIENT = Path(__file__).resolve().parent / "export_pdf_uno_client.py"
 SOFFICE_TIMEOUT = 300  # seconds for the whole UNO round-trip
 PAGE_RE = re.compile(rb"/Type\s*/Page\b(?!s)")
@@ -70,8 +110,118 @@ def fatal(message: str) -> None:
     raise Failure(message)
 
 
+def _darwin_globs(patterns) -> list:
+    """Sorted union of the macOS-specific globs (stdlib only)."""
+    found = []
+    for pattern in patterns:
+        found.extend(sorted(glob.glob(pattern)))
+    return found
+
+
+def _framework_version(path: str) -> tuple:
+    """Python.framework version of a bundled interpreter path.
+
+    Extracted from the ``Versions/<ver>/bin/python3`` suffix so that
+    candidates from either location can be ordered; unparsable paths
+    sort first (lowest).
+    """
+    m = re.search(r"Versions/([^/]+)/bin/python3$", path)
+    if m is None:
+        return ()
+    return tuple(int(part) for part in m.group(1).split(".") if part.isdigit())
+
+
+def resolve_uno_python(platform=None, env=None, candidates=None) -> str:
+    """Resolve the interpreter that runs the UNO client.
+
+    Pure function of its arguments (defaults read the real machine,
+    for standalone use):
+
+    - ``DAT_UNO_PYTHON`` in ``env`` wins; it must be an existing file.
+    - darwin: the LibreOffice-bundled Python.framework interpreter --
+      the highest version among ``candidates`` (either standard
+      location).
+    - other platforms: the system default, unchanged.
+    """
+    if platform is None:
+        platform = sys.platform
+    if env is None:
+        env = os.environ
+    override = env.get(UNO_PYTHON_ENV)
+    if override:
+        if not os.path.isfile(override):
+            raise Failure(
+                f"{UNO_PYTHON_ENV} is set to {override!r}, "
+                "which is not an existing file"
+            )
+        return override
+    if platform == "darwin":
+        if candidates is None:
+            candidates = _darwin_globs(DARWIN_PYTHON_GLOBS)
+        if not candidates:
+            raise Failure(
+                "no LibreOffice Python.framework interpreter found on "
+                "this Mac (probed: " + "; ".join(DARWIN_PYTHON_GLOBS) + ")"
+            )
+        return max(candidates, key=lambda p: (_framework_version(p), p))
+    return DEFAULT_UNO_PYTHON
+
+
+def find_uno_python() -> str:
+    """Resolve the UNO interpreter and validate it (glue).
+
+    The resolved interpreter must be able to ``import uno``
+    (arg-list subprocess, never a shell); a non-zero exit raises
+    Failure listing the resolved path and, on darwin, the candidates
+    that were probed.
+    """
+    platform = sys.platform
+    candidates = _darwin_globs(DARWIN_PYTHON_GLOBS) if platform == "darwin" else []
+    python = resolve_uno_python(platform, os.environ, candidates)
+    try:
+        check = subprocess.run(
+            [python, "-c", "import uno"], capture_output=True, check=False
+        )
+    except OSError as exc:
+        raise Failure(f"UNO interpreter not found: {python} ({exc})") from exc
+    if check.returncode != 0:
+        detail = (check.stderr or b"").decode("utf-8", "replace").strip().splitlines()
+        message = f"UNO interpreter cannot import uno: {python}"
+        if detail:
+            message += f" ({detail[-1]})"
+        if platform == "darwin":
+            message += (
+                " [candidates probed: "
+                + (", ".join(candidates) if candidates else "none")
+                + "]"
+            )
+        raise Failure(message)
+    return python
+
+
+def select_soffice(on_path: str | None, platform: str, candidates: list) -> str:
+    """Pure soffice selection: PATH first, then (darwin only) the
+    standard LibreOffice locations, in the given order."""
+    if on_path:
+        return on_path
+    if platform == "darwin":
+        for cand in candidates:
+            if os.path.isfile(cand):
+                return cand
+        raise Failure(
+            "soffice not found on PATH or in the standard LibreOffice "
+            "locations (probed: " + "; ".join(DARWIN_SOFFICE_GLOBS) + ")"
+        )
+    # Non-darwin legacy behavior: keep the bare name so the OS error
+    # surfaces at launch time, exactly as before.
+    return "soffice"
+
+
 def find_soffice() -> str:
-    return shutil.which("soffice") or "soffice"
+    on_path = shutil.which("soffice")
+    if sys.platform != "darwin":
+        return select_soffice(on_path, sys.platform, [])
+    return select_soffice(on_path, "darwin", _darwin_globs(DARWIN_SOFFICE_GLOBS))
 
 
 def find_free_port() -> int:
@@ -111,11 +261,31 @@ def _terminate(proc: subprocess.Popen) -> None:
         pass
 
 
+def apply_font_seed(profile_dir, seed) -> bool:
+    """Copy the font-substitution seed into a fresh profile.
+
+    Creates ``<profile>/user/registrymodifications.xcu`` from the
+    seed file. Pure with respect to the given paths (unit-testable
+    with fake directories); returns True when the seed was applied.
+    """
+    if not Path(seed).is_file():
+        return False
+    user = Path(profile_dir) / "user"
+    user.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(seed, user / "registrymodifications.xcu")
+    return True
+
+
 def profile_url(profile_dir: Path) -> str:
-    """Fresh, isolated user profile (a stale lock would break startup)."""
+    """Fresh, isolated user profile (a stale lock would break startup).
+
+    The committed font seed (see the module docstring) is applied to
+    every profile, on every platform.
+    """
     if profile_dir.exists():
         shutil.rmtree(profile_dir, ignore_errors=True)
     profile_dir.mkdir(parents=True, exist_ok=True)
+    apply_font_seed(profile_dir, FONT_SEED)
     return "file://" + urllib.request.pathname2url(str(profile_dir))
 
 
@@ -124,8 +294,7 @@ def run_uno(odt: Path, output: Path, profile: Path, soffice: str) -> dict:
 
     Returns the client's JSON result dict. Raises Failure on error.
     """
-    if not Path(UNO_PYTHON).is_file():
-        raise Failure(f"UNO interpreter not found: {UNO_PYTHON}")
+    uno_python = find_uno_python()
     port = find_free_port()
     accept = f"socket,host=127.0.0.1,port={port};urp;"
     profile_uri = profile_url(profile)
@@ -155,7 +324,7 @@ def run_uno(odt: Path, output: Path, profile: Path, soffice: str) -> dict:
         try:
             res = subprocess.run(
                 [
-                    UNO_PYTHON,
+                    uno_python,
                     str(CLIENT),
                     str(odt),
                     str(port),

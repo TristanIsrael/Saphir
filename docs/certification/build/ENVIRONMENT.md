@@ -10,7 +10,10 @@
 ## 1. Target platform
 
 - **Ubuntu 24.04 LTS (noble)** — validated on 24.04.5.
-- Package management: `apt` (sudo required for installation, not for running the build).
+- **macOS** — supported, documented in §7 (implemented in code and unit-tested
+  on Linux; end-to-end validation on a real macOS host is still pending).
+- Package management: `apt` on Ubuntu (sudo required for installation, not for
+  running the build), Homebrew on macOS.
 - Python: the pipeline scripts use the **standard library only** and must run under
   both the system Python (3.12, `/usr/bin/python3`) and any modern Python ≥ 3.10.
 
@@ -92,7 +95,68 @@ Consequences:
   (`ttf-mscorefonts-installer`), Calibri/Consolas resolve to the originals —
   also acceptable.
 
-## 7. Troubleshooting
+## 7. macOS
+
+**Status**: the `extract` and `odt` stages are platform-neutral (standard-library
+Python + pandoc) and work as-is. The `pdf` stage needs the macOS-specific
+handling below, which the build scripts perform automatically. The macOS path
+is implemented and unit-tested on the Linux dev host; **validate it once on a
+real Mac** (a full `build.py macos-lang all` run + visual comparison against the
+baseline PDF) before producing a certification deliverable from a Mac.
+
+### Installation (Homebrew)
+
+```sh
+brew install pandoc
+brew install --cask libreoffice
+```
+
+- The cask provides `soffice` (symlinked into your PATH — `/opt/homebrew/bin/soffice`
+  on Apple Silicon, `/usr/local/bin/soffice` on Intel); if it is not on PATH,
+  `export_pdf.py` falls back to `/Applications/LibreOffice.app/Contents/MacOS/soffice`.
+- There is **no `python3-uno` package on macOS**: the `uno` module ships inside
+  LibreOffice.app (its bundled Python framework). `export_pdf.py` auto-detects
+  that interpreter (highest `Python.framework/Versions/X` found in
+  `/Applications/LibreOffice.app` or the Homebrew Caskroom location).
+  To force a specific interpreter, set
+  `DAT_UNO_PYTHON=/path/to/python3` (it must be able to `import uno` — verify
+  with `<interpreter> -c "import uno"`).
+
+### Fonts
+
+macOS has no fontconfig aliasing, and Carlito/Caladea/Cousine do **not**
+advertise the names Calibri/Cambria/Consolas in their name tables — so both
+installation and an explicit substitution are required:
+
+1. Install the crosextra fonts into `~/Library/Fonts/` (no Homebrew formula):
+   download the TTFs from the crosextra font repositories
+   (`github.com/googlefonts/crosextra-carlito`, `-caladea`, `-cousine`) or any
+   other metric-compatible Calibri/Cambria/Consolas source.
+2. Font substitution is **seeded automatically**: every run copies
+   `build/profile-seed/registrymodifications.xcu` (Calibri→Carlito,
+   Calibri Light→Carlito, Cambria→Caladea, Consolas→Cousine, all scripts) into
+   the fresh isolated LibreOffice profile. No manual LibreOffice
+   configuration is needed. Edit that file (plain XML, LibreOffice
+   `registrymodifications` format) if you change your font substitutes.
+
+### Verification
+
+```sh
+pandoc --version | head -1            # >= 3.1
+soffice --version                     # >= 24.2
+ls ~/Library/Fonts | grep -iE 'carlito|caladea|cousine'
+python3 docs/certification/build/build.py french all
+```
+
+### Expected differences vs Ubuntu 24.04
+
+- If Cousine is not installed, code blocks (Consolas) fall back to a
+  non-metric monospace — same class of cosmetic difference as the Ubuntu apt
+  mirror limitation (§3 note).
+- The first run on a given Mac should be compared against the baseline PDF
+  before the output is used as a certification deliverable.
+
+## 8. Troubleshooting
 
 | Symptom | Cause / fix |
 |---|---|
@@ -103,7 +167,7 @@ Consequences:
 | PDF table of contents shows stale page numbers | The TOC is a protected field; the build refreshes it via the UNO step. If using a plain `soffice --convert-to pdf`, open the ODT in the LibreOffice GUI once and update the index (right-click → Update Index) |
 | `pandoc` not found after install | PATH issue; the binary is `/usr/bin/pandoc` |
 
-## 8. Security constraints (from the Security audit of this environment)
+## 9. Security constraints (from the Security audit of this environment)
 
 The environment audit (2026-12-04, tracked as SEC-101…SEC-106) approved this
 toolchain **with conditions**. The pipeline's safety relies on the following
@@ -151,7 +215,7 @@ Tracked items & deadlines:
 | SEC-110 | Low | Transient loopback-only unauthenticated UNO socket in `export_pdf.py` (TOCTOU port reservation + no auth); local-only, self-terminating, trusted single-user host — accepted residual risk; optional hardening (Unix socket / UNO token) in backlog | accepted 2026-12-05 |
 | SEC-111 | Info | ElementTree internal-entity (billion-laughs) DoS inherent to stdlib parsing; external entities never resolved (verified); fully mitigated by the trusted-input boundary | no action |
 
-## 9. Running the build (once the environment is ready)
+## 10. Running the build (once the environment is ready)
 
 ```sh
 # from the repository root

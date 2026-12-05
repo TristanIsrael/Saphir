@@ -1,8 +1,10 @@
-"""UNO client for the DAT PDF export (run under /usr/bin/python3).
+"""UNO client for the DAT PDF export (run under the resolved UNO
+interpreter: the system ``/usr/bin/python3`` on Linux, the
+LibreOffice-bundled ``Python.framework`` Python on macOS).
 
 Invoked by ``export_pdf.py`` (the orchestrator) as::
 
-    /usr/bin/python3 export_pdf_uno_client.py <odt> <port> <output_pdf>
+    <uno-python> export_pdf_uno_client.py <odt> <port> <output_pdf>
 
 It connects to the headless LibreOffice instance started by the
 orchestrator (``--accept=socket,host=127.0.0.1,port=<port>;urp;``),
@@ -18,8 +20,12 @@ On success it prints one JSON line on stdout::
 and exits 0; on any failure it exits 1 with the reason on stderr.
 
 Only the Python standard library plus the LibreOffice ``uno``
-binding (part of the system LibreOffice installation, available on
-``/usr/bin/python3`` only) is used.
+binding is used. On darwin the bindings live in the LibreOffice
+application bundle (there is no system ``python3-uno`` package), so
+before ``import uno`` the client prepends the bundle's Python
+resource directory (``Contents/Resources/python-core``, or the
+older ``Contents/Resources/python`` layout) to ``sys.path`` -- see
+``bootstrap_uno_path``.
 """
 
 import json
@@ -27,6 +33,55 @@ import os
 import sys
 import time
 import urllib.request
+
+# Standard LibreOffice application locations on macOS.
+DARWIN_APP_DIRS = ("/Applications/LibreOffice.app",)
+CASKROOM_APP_GLOB = "/opt/homebrew/Caskroom/libreoffice/*/LibreOffice.app"
+# The bundle's Python resource directory: the current layout first,
+# then the older one.
+_PYTHON_RESOURCE_DIRS = (
+    "Contents/Resources/python-core",
+    "Contents/Resources/python",
+)
+
+
+def darwin_app_dirs():
+    """Both standard macOS LibreOffice locations (Caskroom globbed)."""
+    import glob
+
+    dirs = list(DARWIN_APP_DIRS)
+    dirs.extend(sorted(glob.glob(CASKROOM_APP_GLOB)))
+    return dirs
+
+
+def darwin_uno_paths(app_dirs):
+    """Pure helper: sys.path entries that expose the bundled ``uno``.
+
+    For the first existing LibreOffice app directory, returns the
+    Python resource directories that actually exist (current layout
+    ``python-core`` first, then the older ``python`` layout). Empty
+    list when nothing is found (the subsequent ``import uno`` fails
+    with a clear error, reported by the orchestrator).
+    """
+    for app in app_dirs:
+        if not os.path.isdir(app):
+            continue
+        paths = []
+        for res in _PYTHON_RESOURCE_DIRS:
+            d = os.path.join(app, res)
+            if os.path.isdir(d):
+                paths.append(d)
+        return paths
+    return []
+
+
+def bootstrap_uno_path(platform=None):
+    """Glue: on darwin, prepend the bundled uno paths to sys.path."""
+    if (platform or sys.platform) != "darwin":
+        return
+    for d in darwin_uno_paths(darwin_app_dirs()):
+        if d not in sys.path:
+            sys.path.insert(0, d)
 
 
 def prop(name, value):
@@ -90,6 +145,10 @@ def main():
     if not os.path.isfile(odt):
         print(f"input ODT not found: {odt}", file=sys.stderr)
         return 1
+
+    # On darwin, expose the LibreOffice-bundled "uno" bindings before
+    # the first import (a no-op elsewhere).
+    bootstrap_uno_path()
 
     try:
         ctx = resolve(port)

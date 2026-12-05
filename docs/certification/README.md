@@ -33,8 +33,8 @@ is common to all languages.
 ## System dependencies (prerequisites)
 
 The pipeline scripts are Python **standard-library only** — there is no
-`requirements.txt` for them. The external tools are **system packages** (apt),
-installed once per workstation:
+`requirements.txt` for them. The external tools are **system packages**
+(apt on Ubuntu, Homebrew on macOS), installed once per workstation:
 
 | Package | Minimum | Purpose |
 |---|---|---|
@@ -63,6 +63,25 @@ fc-match Calibri                      # -> Carlito
 > available in the validated apt mirror; code blocks fall back to DejaVu Sans
 > Mono (cosmetic, limited to the JSON/topology listings). Full details,
 > font-fidelity notes and troubleshooting: `build/ENVIRONMENT.md`.
+
+### macOS (Homebrew)
+
+```sh
+brew install pandoc
+brew install --cask libreoffice
+```
+
+Differences vs Ubuntu (details: `build/ENVIRONMENT.md` §7):
+
+- **No `python3-uno` package**: the `uno` module ships inside LibreOffice.app;
+  `export_pdf.py` auto-detects its bundled Python (override with
+  `DAT_UNO_PYTHON=/path/to/python3` if needed).
+- **Fonts**: install Carlito/Caladea/Cousine TTFs into `~/Library/Fonts/`
+  (no Homebrew formula); the Calibri→Carlito (etc.) substitution is seeded
+  automatically into the isolated LibreOffice profile from
+  `build/profile-seed/registrymodifications.xcu` — no manual configuration.
+- **Status**: implemented and unit-tested; validate the `pdf` stage once on a
+  real Mac before producing a certification deliverable from one.
 
 ## Workflow
 
