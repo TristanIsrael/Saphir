@@ -214,6 +214,7 @@ Tracked items & deadlines:
 | SEC-106 | Low (resolved) | UNO interpreter — verified: `/usr/bin/python3` is 3.12.3 and imports `uno` correctly; the 3.13.15 interpreter in `/opt/python` is a different environment | resolved 2026-12-04 |
 | SEC-110 | Low | Transient loopback-only unauthenticated UNO socket in `export_pdf.py` (TOCTOU port reservation + no auth); local-only, self-terminating, trusted single-user host — accepted residual risk; optional hardening (Unix socket / UNO token) in backlog | accepted 2026-12-05 |
 | SEC-111 | Info | ElementTree internal-entity (billion-laughs) DoS inherent to stdlib parsing; external entities never resolved (verified); fully mitigated by the trusted-input boundary | no action |
+| SEC-112 | Info | macOS: glob-discovered `python3`/`soffice` binaries from fixed system locations are executed — same trust domain on the documented single-user workstation; if multi-user macOS use is ever contemplated, restrict candidates to `/Applications/LibreOffice.app` | no action (reference) |
 
 ## 10. Running the build (once the environment is ready)
 
