@@ -131,6 +131,11 @@ Naming conventions:
 - **Never push** before running:
   1. The tests specific to the issue being worked on.
   2. The project's non-regression test suite (full `pytest` run).
+     **Waived for documentation-only changes**: if every modified file is under
+     `docs/`, `.opencode/`, or root-level documentation/ignore files
+     (`README*`, `AGENTS.md`, `.gitignore`), item 2 does not apply.
+     Item 1 still applies whenever the change adds or modifies testable code
+     (e.g. `docs/certification/build/*.py` — run its own test suite).
 - **Never push** without adding unit tests on the added code.
 - **Never push** when the code coverage is under 85%.
 - After push, the Github issue must be updated (task and status).
