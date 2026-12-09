@@ -4,7 +4,7 @@ Converts a minimal gate document through pandoc using the derived
 reference template (``docs/certification/templates/DAT_template_pandoc.odt``,
 produced by ``prepare_template.py``) and verifies, aspect by aspect, how
 the generated ODT behaves. It prints the gate report and writes it to
-``docs/certification/build/GATE_REPORT.md`` so it can be reviewed.
+``docs/certification/build/gate_report.md`` so it can be reviewed.
 
 Usage (from the repository root)::
 
@@ -52,7 +52,7 @@ CERT_DIR = ROOT / "docs" / "certification"
 CANONICAL = CERT_DIR / "DAT_Saphir_original.odt"
 TEMPLATE = CERT_DIR / "templates" / "DAT_template_pandoc.odt"
 GATE_DIR = CERT_DIR / "templates" / "gate"
-REPORT = ROOT / "docs" / "certification" / "build" / "GATE_REPORT.md"
+REPORT = ROOT / "docs" / "certification" / "build" / "gate_report.md"
 
 NS_TEXT = "urn:oasis:names:tc:opendocument:xmlns:text:1.0"
 NS_STYLE = "urn:oasis:names:tc:opendocument:xmlns:style:1.0"

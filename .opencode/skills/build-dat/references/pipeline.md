@@ -24,7 +24,7 @@ All under `docs/certification/build/`; every script is standard-library only
   to fixed style names (`Heading_20_N`, `Text_20_body`, `P1..P6`,
   `Table_20_Contents`/`Table_20_Heading`, `FigureWithCaption`/
   `FigureCaption`, ...). The full verified mapping and the task-6 scope are
-  in `build/GATE_REPORT.md`.
+  in `build/gate_report.md`.
 - **Cover page**: `::: {custom-style="CoverN"}` divs in `00-front.md`
   (N = original template style number). pandoc hard-emits its own `P1..P6`
   auto-styles into every output, so the cover styles were renamed
@@ -44,5 +44,5 @@ All under `docs/certification/build/`; every script is standard-library only
 
 ## After a toolchain upgrade
 
-Re-run, in order: `gate_fidelity.py` (rewrites `GATE_REPORT.md`), then
+Re-run, in order: `gate_fidelity.py` (rewrites `gate_report.md`), then
 `build.py <lang> all`, and compare the output against the baseline.

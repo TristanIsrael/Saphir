@@ -12,12 +12,12 @@ docs/certification/
 ├── README.md                     # this file
 ├── DAT_Saphir_original.odt       # canonical style template (SHARED, all languages)
 ├── build/                        # shared, language-agnostic tooling
-│   ├── ENVIRONMENT.md            # toolchain setup, security constraints
-│   ├── GATE_REPORT.md            # pandoc fidelity gate (verified style mapping)
+│   ├── environment.md            # toolchain setup, security constraints
+│   ├── gate_report.md            # pandoc fidelity gate (verified style mapping)
 │   ├── build.py                  # CLI: <lang> {extract|odt|pdf|all}
 │   ├── odt_extract.py            # ODT -> Markdown extraction (stdlib only)
 │   ├── prepare_template.py       # canonical ODT -> pandoc-compatible template
-│   ├── gate_fidelity.py          # regenerates GATE_REPORT.md
+│   ├── gate_fidelity.py          # regenerates gate_report.md
 │   ├── odt_fixup.py              # structural join: TOC field, tables, page breaks, frames
 │   └── export_pdf.py             # ODT -> PDF (UNO TOC refresh + export)
 ├── templates/                    # (generated, gitignored) derived template + gate artifacts
@@ -62,7 +62,7 @@ fc-match Calibri                      # -> Carlito
 > **Note**: `fonts-crosextra-cousine` (metric-compatible Consolas) was not
 > available in the validated apt mirror; code blocks fall back to DejaVu Sans
 > Mono (cosmetic, limited to the JSON/topology listings). Full details,
-> font-fidelity notes and troubleshooting: `build/ENVIRONMENT.md`.
+> font-fidelity notes and troubleshooting: `build/environment.md`.
 
 ### macOS (Homebrew)
 
@@ -71,7 +71,7 @@ brew install pandoc
 brew install --cask libreoffice
 ```
 
-Differences vs Ubuntu (details: `build/ENVIRONMENT.md` §7):
+Differences vs Ubuntu (details: `build/environment.md` §7):
 
 - **No `python3-uno` package**: the `uno` module ships inside LibreOffice.app;
   `export_pdf.py` auto-detects its bundled Python (override with
@@ -123,12 +123,12 @@ support them.
 `DAT_Saphir_original.odt` is the **only** style source of truth, common to all
 languages. It is read-only: the pipeline never modifies it. The ODT build
 derives a pandoc-compatible template (`templates/DAT_template_pandoc.odt`,
-gitignored) from it; `build/GATE_REPORT.md` records the verified
+gitignored) from it; `build/gate_report.md` records the verified
 element-to-style mapping produced by the fidelity gate.
 
 ## Environment & security
 
-See `build/ENVIRONMENT.md`: required toolchain (pandoc, LibreOffice,
+See `build/environment.md`: required toolchain (pandoc, LibreOffice,
 python3-uno, Carlito/Caladea fonts), installation, verification, the
 system-Python UNO caveat, and the **security constraints** of this
 environment (trusted internal documents only, no JVM, no pandoc
@@ -137,7 +137,7 @@ environment (trusted internal documents only, no JVM, no pandoc
 ## Tooling notes
 
 - `python3 docs/certification/build/gate_fidelity.py` re-runs the pandoc
-  fidelity gate and rewrites `build/GATE_REPORT.md`. Run it (then
+  fidelity gate and rewrites `build/gate_report.md`. Run it (then
   `prepare_template.py` and a full `build.py <lang> all`) after any pandoc or
   LibreOffice upgrade.
 - All build scripts are standard-library only; the PDF export additionally

@@ -11,7 +11,7 @@ Usage (from the repository root)::
     python3 docs/certification/build/odt_fixup.py <pandoc_odt> \
         <canonical_odt> <output_odt>
 
-Operations (calibrated by docs/certification/build/GATE_REPORT.md)
+Operations (calibrated by docs/certification/build/gate_report.md)
 ------------------------------------------------------------------
 1. **Page breaks.** The extracted sources carry page breaks as
    ``::: {custom-style="DatPageBreak"}`` divs (pandoc 3.1.3 drops raw
@@ -130,7 +130,7 @@ Discovery findings (pandoc 3.1.3, empirical -- do not guess)
 * The canonical wraps every heading in single-item
   ``text:list[Numbering_20_123]`` structures, but the extracted
   Markdown carries the numbers as literal text, so no numbering
-  wrappers are injected here (see GATE_REPORT.md).
+  wrappers are injected here (see gate_report.md).
 
 SEC-104 trust boundary: the pandoc ODT and the canonical ODT are
 trusted internal artifacts. Only the ElementTree default XML parser

@@ -17,7 +17,7 @@ the repository root.
    yourself.
 
 2. **Check the environment** (once per session). If any check fails, stop and
-   point the user to `docs/certification/build/ENVIRONMENT.md` (installation
+   point the user to `docs/certification/build/environment.md` (installation
    commands); do not install packages without asking first.
 
    ```sh
@@ -52,7 +52,7 @@ the repository root.
 
 5. **On failure:** read the error, then consult `references/pipeline.md`
    (stage responsibilities + troubleshooting). Fix environment issues per
-   `ENVIRONMENT.md`; for pipeline bugs, report them. Do not hand-edit
+   `environment.md`; for pipeline bugs, report them. Do not hand-edit
    generated artifacts in `templates/` or `<lang>/output/` (gitignored,
    regenerated on each build).
 
@@ -60,7 +60,7 @@ the repository root.
 
 - The ODT template and the Markdown sources are **trusted internal
   artifacts**: never point the pipeline at externally sourced documents
-  (`build/ENVIRONMENT.md` §8 — security constraints).
+  (`build/environment.md` §8 — security constraints).
 - The canonical template `docs/certification/DAT_Saphir_original.odt` is
   **read-only** — never modify it.
 - The `pdf` stage runs its UNO client under `/usr/bin/python3` (system
