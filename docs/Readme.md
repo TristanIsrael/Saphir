@@ -43,6 +43,7 @@
 | Document | Concern |
 |----------|---------|
 | [`security/security-model.md`](security/security-model.md) | Sheep-dip threat model, defense layers, open integrity gaps, platform baseline |
+| [`security/audits/security-2026-12-09.md`](security/audits/security-2026-12-09.md) | Full security audit (Rev 1) — 0 CRITICAL, 5 HIGH, 19 MEDIUM, 21 LOW; verdict REJECTED; remediation roadmap |
 
 ## Certification
 
