@@ -2,7 +2,7 @@
 description: Python and Qt Development and Test Implementation
 mode: subagent
 temperature: 0.5
-reasoningEffort: medium
+reasoningEffort: off
 permissions:
   - action: read
     resource: "*"
@@ -23,6 +23,9 @@ permissions:
     resource: "tail *"
     effect: allow
   - action: shell
+    resource: "timeout *"
+    effect: allow
+  - action: shell
     resource: "cat *"
     effect: allow
   - action: shell
@@ -33,9 +36,6 @@ permissions:
     effect: allow
   - action: shell
     resource: "git status *"
-    effect: allow
-  - action: shell
-    resource: "git show *"
     effect: allow
   - action: shell
     resource: "git branch *"
@@ -61,21 +61,12 @@ permissions:
     effect: allow
   - action: shell
     resource: "git commit *"
-    effect: ask  
+    effect: ask
   - action: shell
     resource: "git push *"
     effect: ask
   - action: shell
-    resource: "ps *"
-    effect: ask
-  - action: shell
-    resource: "which *"
-    effect: allow
-  - action: shell
-    resource: "echo *"
-    effect: allow
-  - action: shell
-    resource: "timeout *"
+    resource: "* echo *"
     effect: allow
   - action: shell
     resource: "xargs *"
@@ -111,22 +102,10 @@ permissions:
     resource: "python *"
     effect: allow
   - action: shell
-    resource: "python -m *"
-    effect: allow
-  - action: shell
     resource: "pip install *"
     effect: allow
   - action: shell
     resource: "python3 *"
-    effect: allow
-  - action: shell
-    resource: "python *"
-    effect: allow
-  - action: shell
-    resource: "sleep *"
-    effect: allow
-  - action: shell
-    resource: "ruff *"
     effect: allow
   - action: shell
     resource: "sort *"
@@ -141,16 +120,29 @@ permissions:
     resource: "ss *"
     effect: allow
   - action: shell
-    resource: "kill *"
+    resource: "jobs *"
     effect: allow
   - action: shell
-    resource: "read *"
+    resource: "kill *"
     effect: allow
-
-  # --- Test-runner forms (added 2026-11-26) ---
-  # Leading "*" makes these match env-var-prefixed and venv-path forms,
-  # e.g. "PYTHONPATH=... python3 -m pytest" or ".venv/bin/python -m pytest",
-  # which the anchored "python3 *" / "ruff *" patterns do not cover.
+  # --- Path-agnostic tool and test-runner forms: the leading "*" matches
+  # --- env-var-prefixed and venv-path commands, e.g.
+  # --- "python/gui/.venv/bin/python -m pytest". ---
+  - action: shell
+    resource: "* ruff *"
+    effect: allow
+  - action: shell
+    resource: "* pytest *"
+    effect: allow 
+  - action: shell
+    resource: "tee *"
+    effect: allow 
+  - action: shell
+    resource: "pkill *"
+    effect: allow 
+  - action: shell
+    resource: "sleep *"
+    effect: allow 
   - action: shell
     resource: "*-m pytest*"
     effect: allow
@@ -169,10 +161,9 @@ permissions:
   - action: shell
     resource: "bash *setup_dev_env.sh*"
     effect: allow
-
-  # --- Guard: re-assert after the unanchored allows above (last rule wins) ---
-  - action: shell
-    resource: "rm *"
+  # --- Sub-agents: no nesting ---
+  - action: subagent
+    resource: "*"
     effect: deny
 ---
 
