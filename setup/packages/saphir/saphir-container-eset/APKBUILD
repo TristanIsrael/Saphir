@@ -79,15 +79,16 @@ build() {
     echo "Get an IP address"
     sudo lxc-attach -P "$srcdir" -n $pkgname -- dhclient
 
-    echo Update APT
-    #sudo chroot "$srcdir/$pkgname"/rootfs apt clean
-    #sudo chroot "$srcdir/$pkgname"/rootfs rm -rf /var/lib/apt/lists/*
+    echo Upgrade the system    
+    sudo lxc-attach -P "$srcdir" -n $pkgname -- apt clean
+    sudo lxc-attach -P "$srcdir" -n $pkgname -- rm -rf /var/lib/apt/lists/*
     echo "deb http://security.debian.org/debian-security trixie-security main" | sudo tee -a "$srcdir/$pkgname"/rootfs/etc/apt/sources.list
     echo "deb http://deb.debian.org/debian trixie-updates main" | sudo tee -a "$srcdir/$pkgname"/rootfs/etc/apt/sources.list
     sudo lxc-attach -P "$srcdir" -n $pkgname -- apt-get update
     sudo lxc-attach -P "$srcdir" -n $pkgname -- apt-get upgrade -y
 
     echo Install dependencies
+    sudo lxc-attach -P "$srcdir" -n $pkgname -- apt-get update
     sudo lxc-attach -P "$srcdir" -n $pkgname -- apt-get install -y procps libcurl4
 
     echo Execute ESET post install script
