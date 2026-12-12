@@ -4,10 +4,16 @@ import re
 import subprocess
 import threading
 
-from safecor import ComponentState
+from safecor import ComponentState, System
 
-from libsaphir import FileStatus
+from libsaphir import DEVMODE, FileStatus
 from libsaphir._abstract_antivirus_controller import AbstractAntivirusController
+
+# Timeouts (seconds) for the subprocess calls made by the lazy-start logic.
+# The callbacks run on threads owned by Safecor or by this controller, so a
+# hung call must never block them indefinitely (issue #171).
+CONTAINER_STATE_TIMEOUT = 10.0
+LXC_START_TIMEOUT = 60.0
 
 
 class EeaAntivirusController(AbstractAntivirusController):
@@ -27,10 +33,42 @@ class EeaAntivirusController(AbstractAntivirusController):
             max_workers=1,
         )
         self.__engine_ready = False
+        # Guards the lazy container start against concurrent invocations.
+        self.__container_start_lock = threading.Lock()
+        # Guards the readiness ping loop against concurrent loops.
+        self.__ping_lock = threading.Lock()
+        self.__ping_running = False
+        self.__ping_attempts = 0
+        # Bounded readiness ping loop (issue #171): at most
+        # __ping_max_attempts state checks, __ping_interval seconds apart.
+        # The loop is re-armed after a successful container start, so a
+        # boot-time give-up cannot wedge the component forever.
+        self.__ping_interval = 0.5
+        self.__ping_max_attempts = 120
+        # Bounded retry budget for a failed container start (issue #171):
+        # at most __start_max_attempts retries, __start_retry_delay seconds
+        # apart, so a transient failure cannot wedge the component forever.
+        self.__start_retry_delay = 5.0
+        self.__start_max_attempts = 5
+        self.__start_attempts = 0
 
     def _on_api_ready(self) -> None:
         self.info("ESET antivirus controller is starting.")
-        threading.Timer(0.5, self.__ping_eea).start()
+        if not DEVMODE:
+            # Safecor v2: start the ESET LXC container lazily, once the USB
+            # mount point is available. The package post-install script no
+            # longer starts the container at boot time: it used to block the
+            # boot runlevel waiting for /media/usb and fail when the mount was
+            # not yet ready, so the container never started. The Safecor mount
+            # watcher fires the callback as soon as the mount point is
+            # available (immediately if it already is).  The subscription
+            # happens here (API ready), gated on DEVMODE exactly like the
+            # base class gate.
+            System().on_usb_mountpoint_ready(self.__on_usb_mountpoint_ready)
+        # Arm the bounded readiness ping loop: the component becomes READY
+        # once the container is RUNNING, including when the container starts
+        # lazily after the USB mount point becomes available (issue #171).
+        self.__schedule(0.5, self.__ping_eea)
 
     def _engine_is_ready(self) -> bool:
         return self.__engine_ready
@@ -292,19 +330,223 @@ class EeaAntivirusController(AbstractAntivirusController):
     #######################
     ## Private functions
     #
-    def __ping_eea(self):
-        # We verify whether de LXC container is ready
-        cmd = "lxc-info -n saphir-container-eset | grep '^State' | awk '{{print $2}}'"
-        result = subprocess.run(
-            cmd, check=False, shell=True, capture_output=True, text=True
+    def __on_usb_mountpoint_ready(self) -> None:
+        """Start the ESET LXC container when the USB mount point becomes ready.
+
+        Callback registered with the Safecor mount watcher. It runs in the
+        watcher thread (at most once per mount cycle), so it must be
+        thread-safe and must never raise: any failure is logged and
+        swallowed so the watcher is not impacted.
+
+        Starting the container here instead of in the package post-install
+        script avoids blocking the boot runlevel: the container is started
+        as soon as the USB mount point is available, whenever that happens.
+        """
+        self.__start_container_guarded()
+
+    def __start_container_guarded(self) -> None:
+        """Run the container start under the start lock, never raising.
+
+        The start runs on the Safecor mount watcher thread or on a retry
+        Timer thread, so it must never propagate an exception and must not
+        run twice concurrently.
+        """
+        if not self.__container_start_lock.acquire(blocking=False):
+            # A container start is already in progress.
+            self.debug("ESET LXC container start already in progress; skipping.")
+            return
+
+        try:
+            self.__start_eea_container()
+        except Exception as exc:  # noqa: BLE001 - callback must never raise into the watcher
+            # Defensive: the callback must never propagate an exception.
+            self.error(f"Unexpected error while starting the ESET LXC container: {exc}")
+        finally:
+            self.__container_start_lock.release()
+
+    @staticmethod
+    def __schedule(delay: float, target) -> threading.Timer:
+        """Schedule a daemon Timer so the loops never block interpreter exit."""
+        timer = threading.Timer(delay, target)
+        timer.daemon = True
+        timer.start()
+        return timer
+
+    def __start_eea_container(self) -> None:
+        """Start the ESET LXC container if it is not already running.
+
+        The container state is checked first so the start is idempotent: a
+        container that is already RUNNING or STARTING is left untouched. A
+        concurrent start (race) is tolerated: if lxc-start fails but the
+        container ends up RUNNING or STARTING, this is not reported as an
+        error. A failed start is re-attempted a bounded number of times so a
+        transient failure cannot wedge the component (issue #171).
+
+        Whenever the container is (or becomes) RUNNING/STARTING, the bounded
+        readiness ping loop is armed so the component can reach READY even
+        when the container starts lazily, after the USB mount point becomes
+        available (issue #171).
+        """
+        state = self.__get_container_state()
+        if state in ("RUNNING", "STARTING"):
+            self.debug(f"ESET LXC container is {state}; nothing to start.")
+            self.__start_attempts = 0
+            # Make sure the readiness ping loop runs so the component can
+            # become READY even when the container was started elsewhere.
+            self.__ping_eea()
+            return
+
+        self.info("USB mount point ready: starting the ESET LXC container.")
+        try:
+            result = subprocess.run(
+                ["lxc-start", "-n", "saphir-container-eset"],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=LXC_START_TIMEOUT,
+            )
+        except subprocess.TimeoutExpired:
+            # A hung start must not block the watcher thread nor hold the
+            # start lock: give up this attempt and let the bounded retry
+            # chain take over.
+            self.error("Timed out starting the ESET LXC container.")
+            self.__schedule_start_retry()
+            return
+
+        if result.returncode == 0:
+            self.info("ESET LXC container started.")
+            self.__start_attempts = 0
+            # The container is starting: arm the readiness ping loop so the
+            # component becomes READY once the container is RUNNING.
+            self.__ping_eea()
+            return
+
+        # Tolerate the race where the container was started concurrently:
+        # lxc-start fails, but the container is effectively running.
+        race_state = self.__get_container_state()
+        if race_state in ("RUNNING", "STARTING"):
+            self.debug(
+                f"lxc-start failed but the container is {race_state} (race tolerated)."
+            )
+            self.__start_attempts = 0
+            self.__ping_eea()
+            return
+
+        self.error(
+            "Failed to start the ESET LXC container: "
+            f"rc={result.returncode}, "
+            f"stdout={result.stdout.strip()}, stderr={result.stderr.strip()}"
         )
+        self.__schedule_start_retry()
+
+    def __schedule_start_retry(self) -> None:
+        """Re-attempt the container start after a transient failure.
+
+        The retry chain is bounded (at most ``__start_max_attempts`` retries,
+        ``__start_retry_delay`` seconds apart): each retry runs through the
+        same lock-guarded path as the mount-watcher callback. Once the
+        budget is exhausted the component stays non-READY and the failure is
+        logged; it will be retried on the next component restart.
+        """
+        if self.__start_attempts >= self.__start_max_attempts:
+            self.error(
+                "Giving up starting the ESET LXC container after "
+                f"{self.__start_attempts + 1} attempts."
+            )
+            return
+
+        self.__start_attempts += 1
+        self.debug(
+            f"Retrying the ESET LXC container start "
+            f"(attempt {self.__start_attempts + 1}) in {self.__start_retry_delay}s."
+        )
+        self.__schedule(self.__start_retry_delay, self.__start_container_guarded)
+
+    def __get_container_state(self) -> str:
+        """Return the state of the ESET LXC container, or "" if unknown.
+
+        The state is read via lxc-info; the call is bounded by a timeout so
+        a hung command cannot block the caller (the Safecor mount watcher
+        thread or a ping Timer thread), which must stay responsive.
+        """
+        cmd = "lxc-info -n saphir-container-eset | grep '^State' | awk '{print $2}'"
+        try:
+            result = subprocess.run(
+                cmd,
+                check=False,
+                shell=True,
+                capture_output=True,
+                text=True,
+                timeout=CONTAINER_STATE_TIMEOUT,
+            )
+        except subprocess.TimeoutExpired:
+            self.debug("Timed out reading the ESET LXC container state.")
+            return ""
         if result.returncode > 0:
-            threading.Timer(0.5, self.__ping_eea).start()
-        else:
-            state = result.stdout.strip()
+            return ""
+        return result.stdout.strip()
+
+    def __ping_eea(self) -> None:
+        """Arm the bounded readiness ping loop (entry point, guarded).
+
+        The loop polls the container state and marks the engine ready once
+        the container is RUNNING, so the component reaches READY even when
+        the container starts lazily after the USB mount point becomes
+        available (issue #171). The loop is bounded (at most
+        ``__ping_max_attempts`` checks) and guarded so two concurrent loops
+        can never run: a second invocation while a loop is active is a
+        no-op.
+        """
+        if self.__engine_ready:
+            return
+
+        with self.__ping_lock:
+            if self.__ping_running:
+                # A readiness ping loop is already active.
+                return
+            self.__ping_running = True
+            self.__ping_attempts = 0
+
+        self.__ping_step()
+
+    def __ping_step(self) -> None:
+        """Run one iteration of the readiness ping loop.
+
+        Driven by the observed container state (not by the shell pipeline
+        exit status, which always reflects awk and is meaningless here):
+        while the container is not RUNNING, the loop reschedules itself
+        within its bounded budget.
+        """
+        try:
+            state = self.__get_container_state()
+
             if state == "RUNNING":
                 self.__engine_ready = True
+                self.debug("ESET LXC container is RUNNING: ESET engine is ready.")
                 self._notify_engine_ready()
+                self.__end_ping_loop()
+                return
+
+            if self.__ping_attempts >= self.__ping_max_attempts:
+                self.error(
+                    "ESET engine not ready: the container is still "
+                    f"'{state or 'unknown'}' after {self.__ping_attempts + 1} "
+                    "checks; giving up (it will be retried on the next "
+                    "component restart)."
+                )
+                self.__end_ping_loop()
+                return
+
+            self.__ping_attempts += 1
+            self.__schedule(self.__ping_interval, self.__ping_step)
+        except Exception as exc:  # noqa: BLE001 - the ping thread must never crash
+            self.error(f"Unexpected error in the ESET readiness ping: {exc}")
+            self.__end_ping_loop()
+
+    def __end_ping_loop(self) -> None:
+        """Mark the readiness ping loop as finished (ready, gave up, failed)."""
+        with self.__ping_lock:
+            self.__ping_running = False
 
     def __translate_odscan_return(self, returncode: int) -> str:
         if returncode == 0:

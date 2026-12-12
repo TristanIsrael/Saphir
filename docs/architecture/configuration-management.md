@@ -178,7 +178,7 @@ install the files; the `*.post-install` scripts register and start the services 
 | `saphir-gui` | `gui-bundle.initd` (PyInstaller binary) / `gui-folder.initd` (dev variant via `start.sh`) | `rc-update add gui` + start |
 | `saphir-viewer` | `viewer.initd` | `rc-update add viewer` + start |
 | `saphir-av-clamav` | `clamav.initd` (starts `clamd`, `before av-controller`), `av-controller.initd` (starts the Python controller) | add `clamav` user to group `safecor`; create `/var/log/clamav` + `/run/clamav` (owned `clamav`); `rc-update add` + start both services (read-only access to the USB media comes from the `direct_mount: { "mode": "ro" }` topology flag) |
-| `saphir-av-eset` | `av-controller.initd` | start `cgroups`; `rc-update add av-controller` + start; patch the LXC config (bind-mount `/tmp` → `tmp` and `var/tmp`, `noexec,nodev,nosuid`); **wait (bounded, 60 s) for `/media/usb` to be mounted in the DomU, failing loudly otherwise** (the LXC `optional` bind for `/media/usb` would be silently skipped if the mount is not up yet); `lxc-start -n saphir-container-eset`; sysctl tuning (`vm.vfs_cache_pressure=200`, `vm.compaction_proactiveness=100`, `vm.min_free_kbytes=102400`) |
+| `saphir-av-eset` | `av-controller.initd` | start `cgroups`; `rc-update add av-controller` + start; patch the LXC config (bind-mount `/tmp` → `tmp` and `var/tmp`, `noexec,nodev,nosuid`); sysctl tuning (`vm.vfs_cache_pressure=200`, `vm.compaction_proactiveness=100`, `vm.min_free_kbytes=102400`). The container itself is **not** started here — `EeaAntivirusController` starts it lazily via `System.on_usb_mountpoint_ready` (see key points below) |
 | `saphir-container-eset` | — | mount the squashfs rootfs read-only (`loop,ro`) + overlay (upper/work) under `/mnt/merged`; the APKBUILD appends the LXC bind entries at build time (`/media/usb` → `media/usb` for the direct-mount scan path, see ADR 0019, and `/tmp` → `tmp`); pre-deinstall removes `/var/lib/lxc/saphir-container-eset` |
 
 Key points:
@@ -192,9 +192,19 @@ Key points:
   guarantee now comes solely from the `direct_mount: { "mode": "ro" }` topology flag — `sys-usb`
   serves the sshfs channel read-only, so the DomUs cannot write to the source media (NFR-2
   territory — see [`../security/security-model.md`](../security/security-model.md)).
-- **ESET container boot order**: the `saphir-av-eset` post-install waits up to 60 s for
-  `/media/usb` before `lxc-start` — the `optional` LXC bind would otherwise be silently
-  skipped and the container would start without its scan path.
+- **ESET container lazy start**: `saphir-container-eset` is no longer started by the
+  `saphir-av-eset` post-install — that used to block the boot runlevel waiting for
+  `/media/usb` and fail loudly when the mount was not up yet, so the container never
+  started. Instead, `EeaAntivirusController` subscribes to `System.on_usb_mountpoint_ready`
+  when its API becomes ready (gated on DEVMODE, like the base class) and runs
+  `lxc-start -n saphir-container-eset` once the mount point is available (idempotent,
+  guarded by a lock, bounded retry on transient failure); a bounded readiness ping loop
+  then drives the component to READY once the container is RUNNING. The `optional` LXC
+  bind for `/media/usb` is best-effort: the start happens after the mount point is
+  available, but the bind evaluation at container start is subject to a TOCTOU window and
+  the `optional` flag means a missing mount is skipped rather than fatal. A container
+  started without its scan path therefore fails closed (the scan reports no target) rather
+  than silently scanning a wrong path.
 
 ---
 

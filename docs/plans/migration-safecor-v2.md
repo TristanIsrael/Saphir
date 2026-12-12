@@ -144,6 +144,15 @@ Key properties:
 
 - **4.1** `saphir-container-eset/APKBUILD`: container config — replace the `/mnt/storage` bind entry with `lxc.mount.entry = /media/usb media/usb none bind,optional,create=dir,noexec,nodev,nosuid`; drop the obsolete `/dev/hvc1` bind (v1 serial remnant); keep the `/tmp` bind.
 - **4.2** `saphir-container-eset.post-install`: remove the 9p read-only remount (`mount -o remount,ro,trans=xen,version=9p2000.L ... storage /mnt/storage`); before `lxc-start`, wait (bounded, e.g. 60 s) for `/media/usb` to be mounted in the DomU (the `direct-mount` service brings it up at boot, before app-package install; the guard makes the order deterministic so the bind entry is not silently skipped).
+
+  > **Superseded (issue #171)**: the bounded-wait-before-`lxc-start` strategy described
+  > here (and in the §7 high-risk table and the Phase 4 status entry) proved ineffective
+  > on the appliance — the post-install runs synchronously at the boot runlevel while
+  > `/media/usb` is mounted asynchronously, so the wait always expired and the container
+  > never started. The container is now started lazily by `EeaAntivirusController` via
+  > `System.on_usb_mountpoint_ready`; see
+  > [`../architecture/configuration-management.md`](../architecture/configuration-management.md).
+  > The historical entries below are kept as written.
 - **4.3** `saphir-av-eset` initd/scripts: no change beyond what the controller (Phase 1.3) requires.
 - **4.4** Rebuild the container package and validate an ESET scan end-to-end on a real disk (the dead ESET download URL is a known upstream issue — build against the official repository artifact).
 - **Acceptance**: container starts only when the mount is ready; odscan reports `Scanned targets: /media/usb/<disk>/...`; one clean + one infected (EICAR) file scanned correctly.
