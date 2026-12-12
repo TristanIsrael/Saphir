@@ -8,11 +8,12 @@ import subprocess
 import tempfile
 
 # Constants
-min_file_size_in_kb = 1           # 1 KB
-max_file_size_in_kb = 50 * 1024   # 50 MiB
+MIN_FILE_SIZE_IN_KB = 1           # 1 KB
+MAX_FILE_SIZE_IN_KB = 50 * 1024   # 50 MiB
 ARCHIVE_RATIO = 0.1               # 10%
 ARCHIVE_DEPTH = 10
-MAX_ARCHIVE_FILE_SIZE = 2 * 1024 * 1024  # 2 MiB
+MIN_ARCHIVE_FILE_SIZE_IN_KB = 1 * 1024 # 1 MiB
+MAX_ARCHIVE_FILE_SIZE_IN_KB = 200 * 1024 # 200 MiB
 
 ARCHIVE_FORMATS = ['zip', '7z', 'gz', 'bzip2', 'xz', 'lz4']
 
@@ -25,21 +26,21 @@ def random_file(path, size):
         f.write(os.urandom(size))
     print(f"Created file: {path} ({size} bytes)")
 
-def create_nested_tree(base_dir, max_size, files_per_level=2):
+def create_nested_tree(base_dir, files_per_level=2):
     current_dir = base_dir
     for depth in range(ARCHIVE_DEPTH):
         next_dir = os.path.join(current_dir, f"level_{depth}")
         os.makedirs(next_dir, exist_ok=True)
         for _ in range(files_per_level):
             fpath = os.path.join(next_dir, random_filename())
-            fsize = random.randint(min_file_size_in_kb*1024, min(max_size, MAX_ARCHIVE_FILE_SIZE))
+            fsize = random.randint(MIN_ARCHIVE_FILE_SIZE_IN_KB * 1024, MAX_ARCHIVE_FILE_SIZE_IN_KB * 1024)
             random_file(fpath, fsize)
         current_dir = next_dir
 
 def create_archive(archive_path, format_name):
     with tempfile.TemporaryDirectory() as tempdir:
         print(f"Creating archive content in: {tempdir}")
-        create_nested_tree(tempdir, MAX_ARCHIVE_FILE_SIZE)
+        create_nested_tree(tempdir)
         base = os.path.splitext(archive_path)[0]
 
         if format_name == 'zip':
@@ -78,7 +79,11 @@ def create_archive(archive_path, format_name):
             else:
                 print(f"LZ4 creation failed: {result.stderr.decode()}")
 
-def main(target_dir, min_size_in_kb, max_size_in_kb):
+def main(target_dir, min_file_size_in_kb, max_file_size_in_kb):
+    print("Create random files until saturating the disk")
+    print(f"Minimum file size: {min_file_size_in_kb} Kb")
+    print(f"Maximum file size: {max_file_size_in_kb} Kb")
+
     if not os.path.isdir(target_dir):
         print(f"Error: Target directory '{target_dir}' does not exist.")
         sys.exit(1)
@@ -107,6 +112,10 @@ def main(target_dir, min_size_in_kb, max_size_in_kb):
 if __name__ == "__main__":
     if len(sys.argv) != 4:
         print("Creates files until the disk is saturated (run it on an USB drive)")
-        print("Usage: python3 generate_files.py <target_directory> <min_size_in_kb> <max_size_in_kb>")
+        print("Usage: python3 generate_files.py <target_directory> <min_file_size_in_kb> <max_file_size_in_kb>")
         sys.exit(1)
-    main(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))
+
+    __min_file_size_in_kb = int(sys.argv[2])
+    __max_file_size_in_kb = int(sys.argv[3])
+
+    main(sys.argv[1], __min_file_size_in_kb if __min_file_size_in_kb > 0 else MIN_FILE_SIZE_IN_KB, __max_file_size_in_kb if __max_file_size_in_kb > 0 else MAX_ARCHIVE_FILE_SIZE_IN_KB)
