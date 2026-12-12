@@ -274,11 +274,23 @@ class AbstractAntivirusController(ABC):
             self.info("The files queue has been cleared")
             self.__can_run = True
 
+    def _analysis_gate_open(self) -> bool:
+        """Return True when queued analysis requests may be dispatched.
+
+        Subclasses may temporarily close the gate to defer the dispatch of
+        new requests (for example while a container restart is in flight):
+        the queued files are kept untouched and retried on the next cycle.
+        The default is always open, so controllers that do not override it
+        (ClamAV, mock) are unaffected.
+        """
+        return True
+
     def __analyse_next_file(self):
         with self.__workers_lock:
             if (
                 not self.__files_queue.empty()
                 and self.__can_run
+                and self._analysis_gate_open()
                 and self.__workers < self.__max_workers
             ):
                 # If there is a file to scan we start the analysis in a new thread
@@ -296,7 +308,9 @@ class AbstractAntivirusController(ABC):
                     args=(filepath, fingerprint, disk),
                 ).start()
             else:
-                # If there is no file to scan we schedule a timer
+                # Nothing to dispatch (no file, workers saturated, run
+                # stopped or the analysis gate closed): schedule a timer and
+                # retry on the next cycle. Queued files are kept untouched.
                 threading.Timer(0.5, self.__analyse_next_file).start()
 
     def __analyse_with_integrity_check(

@@ -3,6 +3,7 @@ import os
 import re
 import subprocess
 import threading
+import time
 
 from safecor import ComponentState, System
 
@@ -14,6 +15,13 @@ from libsaphir._abstract_antivirus_controller import AbstractAntivirusController
 # hung call must never block them indefinitely (issue #171).
 CONTAINER_STATE_TIMEOUT = 10.0
 LXC_START_TIMEOUT = 60.0
+# Timeout (seconds) for the lxc-stop call of the restart-on-remount path
+# (issue #172).
+LXC_STOP_TIMEOUT = 30.0
+# Bounded wait after lxc-stop so the container really leaves RUNNING before
+# the start path runs again (issue #172).
+CONTAINER_STOP_WAIT_TIMEOUT = 15.0
+CONTAINER_STOP_POLL_INTERVAL = 0.2
 
 
 class EeaAntivirusController(AbstractAntivirusController):
@@ -51,9 +59,72 @@ class EeaAntivirusController(AbstractAntivirusController):
         self.__start_retry_delay = 5.0
         self.__start_max_attempts = 5
         self.__start_attempts = 0
+        # Restart-on-remount state machine (issue #172): the container is
+        # restarted when the USB mount generation changes, so its /media/usb
+        # bind follows the host mount. The restart runs on guarded Timer
+        # threads and never changes the published component state while the
+        # container is merely restarting (only the flap-guard give-up does).
+        # True while a restart is in flight: the analysis gate is closed and
+        # the component stays READY across the transient window.
+        self.__restart_in_flight = False
+        # Mount generation the running container's bind corresponds to.
+        # 0 means unknown (never mounted, or the generation was not
+        # available at start): the first remount event then always triggers
+        # a restart check.
+        self.__bound_generation = 0
+        # Latest remount generation seen but not bound yet (coalescing).
+        self.__pending_generation = 0
+        # Generation the in-flight restart targets: if __pending_generation
+        # changes during the restart, one more restart is scheduled.
+        self.__restart_target_generation = 0
+        # True once a remount event has been seen since the last time the
+        # container reached RUNNING (drives the insurance restart).
+        self.__remount_event_seen = False
+        # True once the API became ready at least once: the remount events
+        # are only subscribed to from _on_api_ready on, so the insurance
+        # restart must not run before that.
+        self.__api_ready_seen = False
+        # True once an insurance restart has been scheduled but not yet run.
+        self.__insurance_restart_pending = False
+        # Monotonic timestamps of the recent restarts (flap guard).
+        self.__restart_timestamps = []
+        # Flap guard (issue #172): at most __restart_burst_max restarts
+        # within __restart_window seconds, then give up and publish
+        # non-READY (honest NFR-3 failure, manual intervention required).
+        self.__restart_burst_max = 3
+        self.__restart_window = 60.0
+        # True after the flap guard gave up (review P1): the degradation is
+        # STICKY. The internal state reports ERROR (so no later republish can
+        # mask the failure), the readiness machinery cannot flip the component
+        # back to READY, the analysis gate stays closed and no restart path
+        # re-arms. Only a full API (re)initialization lifts it: that is the
+        # manual-intervention recovery cycle (domain restart / broker
+        # reconnect), consistent with "manual intervention is required".
+        self.__degraded = False
+        # Delay between a remount event and its restart, and between
+        # restart attempts when the lifecycle lock is busy.
+        self.__restart_settle_delay = 0.5
+        self.__restart_lock_retry_delay = 1.0
+        # Delay before the insurance restart check after the API is ready.
+        self.__insurance_delay = 2.0
+        # Epoch bumped by every restart that force-stops in-flight scans:
+        # a scan observing a changed epoch publishes NO result (no partial
+        # verdicts, issue #172).
+        self.__scan_abort_epoch = 0
 
     def _on_api_ready(self) -> None:
         self.info("ESET antivirus controller is starting.")
+        self.__api_ready_seen = True
+        if self.__degraded:
+            # Full API (re)initialization: the manual-intervention recovery
+            # cycle (domain restart / broker reconnect). The base class resets
+            # the published state to STARTING and the bound generation is
+            # re-initialized below, so the degradation is lifted here.
+            self.debug(
+                "API (re)ready: lifting the degraded state after the restart "
+                "flap give-up."
+            )
+            self.__degraded = False
         if not DEVMODE:
             # Safecor v2: start the ESET LXC container lazily, once the USB
             # mount point is available. The package post-install script no
@@ -65,15 +136,59 @@ class EeaAntivirusController(AbstractAntivirusController):
             # happens here (API ready), gated on DEVMODE exactly like the
             # base class gate.
             System().on_usb_mountpoint_ready(self.__on_usb_mountpoint_ready)
+            # Restart-on-remount (issue #172): subscribe to the USB remount
+            # events published by the Safecor DirectMountManager. The
+            # subscription is defensive: the Safecor wrapper may not be
+            # available yet (older safecor-lib), in which case the insurance
+            # restart below covers missed events.
+            self.__subscribe_usb_remount()
+            self.__init_bound_generation()
+            # Insurance restart (issue #172): the remount events are not
+            # retained, so one may have been missed across an API (re)ready.
+            # Check once, shortly after the API is ready.
+            self.__schedule(self.__insurance_delay, self.__maybe_insurance_restart)
         # Arm the bounded readiness ping loop: the component becomes READY
         # once the container is RUNNING, including when the container starts
         # lazily after the USB mount point becomes available (issue #171).
         self.__schedule(0.5, self.__ping_eea)
 
     def _engine_is_ready(self) -> bool:
+        if self.__degraded:
+            # Sticky degradation (review P1): block __check_component_ready
+            # (mount watcher, engine-ready notification) from flipping the
+            # component back to READY over the flap give-up.
+            return False
         return self.__engine_ready
 
+    def _get_component_state(self) -> ComponentState:
+        """Report ERROR while degraded, whatever the base state is.
+
+        The flap-guard give-up publishes ComponentState.ERROR but the base
+        state may still be READY (the component stays READY across the
+        transient restart window, Q1): without this override any later
+        republish (DISCOVER_COMPONENTS/request, __check_component_ready)
+        would silently mask the failure back to READY (review P1).
+        """
+        if self.__degraded:
+            return ComponentState.ERROR
+        return super()._get_component_state()
+
+    def _analysis_gate_open(self) -> bool:
+        """Close the analysis gate while a container restart is in flight.
+
+        Restart-on-remount (issue #172): the component stays READY across
+        the transient restart window, but new analysis requests are deferred
+        until the container is RUNNING again. The gate also stays closed
+        while the component is degraded (flap guard gave up): files must not
+        be scanned against a failed container (review P1).
+        """
+        return not self.__restart_in_flight and not self.__degraded
+
     def _analyse_file(self, filepath: str, disk: str) -> None:
+        # Epoch observed at dispatch: a container restart force-stops the
+        # in-flight scans and bumps the epoch (issue #172).
+        abort_epoch = self.__scan_abort_epoch
+
         if self._get_component_state() != ComponentState.READY:
             self.error("The component is not ready.")
 
@@ -107,6 +222,18 @@ class EeaAntivirusController(AbstractAntivirusController):
             check=False,
             capture_output=True,
         )
+
+        if self.__scan_abort_epoch != abort_epoch:
+            # The container restart (USB remount) force-stopped this scan
+            # mid-file: publish NO result, a partial verdict must never
+            # surface (issue #172). Recovery relies on the GUI hold/resume
+            # mechanism (D3 re-enqueues in-flight files on reconnect).
+            self.debug(
+                f"The scan of {filepath} was aborted by the container restart; "
+                "no result published."
+            )
+            self.analysis_finished(False)
+            return
 
         details = self.__get_log_details_from_stdout(filepath, proc.stdout, disk)
 
@@ -344,6 +471,346 @@ class EeaAntivirusController(AbstractAntivirusController):
         """
         self.__start_container_guarded()
 
+    #######################
+    ## Restart on USB remount (issue #172)
+    #
+    # Safecor's DirectMountManager restarts sshfs on /media/usb on every
+    # disk event, but the LXC container bind is established once at
+    # lxc-start without propagation: after a remount the container sees a
+    # stale mount. The controller therefore tracks the mount generation
+    # (published by DirectMountManager and wrapped by the Safecor
+    # System.on_usb_remount() API) and restarts the container when the
+    # generation changes, so the bind follows the host mount.
+    #######################
+
+    def __subscribe_usb_remount(self) -> None:
+        """Subscribe to the USB remount events, tolerating a missing wrapper.
+
+        The Safecor ``System.on_usb_remount()`` wrapper may not be available
+        (older safecor-lib): the subscription is then skipped and the
+        insurance restart covers the stale-bind scenario instead. The
+        callback runs on the Safecor watcher thread, so it must never raise
+        (``__on_usb_remount`` guards itself).
+        """
+        on_remount = getattr(System(), "on_usb_remount", None)
+        if callable(on_remount):
+            on_remount(self.__on_usb_remount)
+        else:
+            self.debug(
+                "Safecor USB remount API not available: relying on the "
+                "insurance restart for the container bind refresh."
+            )
+
+    def __init_bound_generation(self) -> None:
+        """Initialize the bound mount generation from the Safecor API.
+
+        0 or a missing/failed query means unknown: the first remount event
+        then always triggers a restart check (issue #172).
+        """
+        getter = getattr(System(), "get_usb_mount_generation", None)
+        if not callable(getter):
+            return
+        try:
+            generation = getter()
+        except Exception as exc:  # noqa: BLE001 - must never raise into the API thread
+            self.debug(f"Could not read the USB mount generation: {exc}")
+            return
+        if isinstance(generation, int) and generation > 0:
+            self.__bound_generation = generation
+            self.debug(f"Bound USB mount generation initialized to {generation}.")
+
+    def __on_usb_remount(self, generation: int) -> None:
+        """Restart the container when the USB mount is remounted (issue #172).
+
+        Callback registered with the Safecor remount watcher. It runs in the
+        watcher thread, so it must be thread-safe and must never raise. The
+        restart itself runs on a guarded Timer thread; generations received
+        while a restart is in flight are coalesced (only the latest one is
+        bound, with at most one extra restart per burst).
+        """
+        try:
+            if self.__degraded:
+                # Sticky degradation (review P1): no restart is re-armed
+                # after the flap give-up. The bound generation is
+                # re-initialized on the next API (re)ready (manual
+                # intervention recovery cycle), so the event is ignored.
+                self.debug(
+                    f"USB remount generation {generation} ignored: the "
+                    "component is degraded (restart flap give-up); manual "
+                    "intervention is required."
+                )
+                return
+
+            if generation == self.__bound_generation:
+                self.debug(
+                    f"USB remount generation {generation} already bound; ignoring."
+                )
+                return
+
+            self.__remount_event_seen = True
+            self.__pending_generation = generation
+
+            if self.__restart_in_flight:
+                # A restart is in flight: it coalesces this generation (or a
+                # newer one) when it completes, so no extra restart is
+                # scheduled here.
+                self.debug(
+                    f"USB remount generation {generation} received during the "
+                    "container restart; it will be coalesced."
+                )
+                return
+
+            self.info(
+                f"USB remounted (generation {generation}): restarting the ESET "
+                "LXC container to refresh the /media/usb bind."
+            )
+            self.__schedule(
+                self.__restart_settle_delay, self.__restart_container_guarded
+            )
+        except Exception as exc:  # noqa: BLE001 - callback must never raise into the watcher
+            self.error(f"Unexpected error while handling the USB remount event: {exc}")
+
+    def __restart_container_guarded(self) -> None:
+        """Run the container restart under the lifecycle lock, never raising.
+
+        The restart shares the container start lock with the lazy start so
+        only one lifecycle operation runs at a time: a remount event
+        arriving during a start is deferred (rescheduled) instead of being
+        dropped. A restart already in flight is single-flight: concurrent
+        invocations are skipped because the in-flight restart coalesces the
+        pending generation when it completes.
+        """
+        if not self.__container_start_lock.acquire(blocking=False):
+            # A lifecycle operation is in progress. A pending generation
+            # must never be dropped: re-arm shortly so it is processed once
+            # the lock is free. An insurance restart (no pending generation)
+            # is simply dropped: the in-flight operation establishes a fresh
+            # bind anyway.
+            if self.__pending_generation:
+                self.debug(
+                    "Container lifecycle operation in progress; the pending "
+                    "remount generation will be retried."
+                )
+                self.__schedule(
+                    self.__restart_lock_retry_delay, self.__restart_container_guarded
+                )
+            return
+
+        try:
+            self.__restart_eea_container()
+        except Exception as exc:  # noqa: BLE001 - Timer thread must never crash
+            self.error(
+                f"Unexpected error while restarting the ESET LXC container: {exc}"
+            )
+            self.__restart_in_flight = False
+        finally:
+            self.__container_start_lock.release()
+
+    def __restart_eea_container(self) -> None:
+        """Stop then start the container so its /media/usb bind is refreshed.
+
+        Runs under the container start lock. The component stays READY
+        across the transient restart window: no component state is published
+        here, only the flap-guard give-up does (honest NFR-3 failure). The
+        bounded start and readiness ping machinery (issue #171) is reused
+        for the start; the bound generation is rebound when the container
+        reaches RUNNING again.
+        """
+        # Sticky degradation (review P1): never re-arm a restart after the
+        # flap give-up (also covers stale timers scheduled before the
+        # give-up).
+        if self.__degraded:
+            self.debug(
+                "Container restart skipped: the component is degraded "
+                "(restart flap give-up); manual intervention is required."
+            )
+            return
+
+        # Nothing to do: no remount generation pending and no insurance
+        # restart scheduled (e.g. a redundant scheduled restart after
+        # coalescing already settled the generation).
+        if not self.__pending_generation and not self.__insurance_restart_pending:
+            self.debug(
+                "Container restart requested but no generation pending; skipping."
+            )
+            return
+
+        # Flap guard (issue #172): bounded restart burst, then give up and
+        # publish non-READY so the failure is visible (manual intervention).
+        now = time.monotonic()
+        self.__restart_timestamps = [
+            stamp
+            for stamp in self.__restart_timestamps
+            if now - stamp < self.__restart_window
+        ]
+        if len(self.__restart_timestamps) >= self.__restart_burst_max:
+            self.error(
+                "Giving up restarting the ESET LXC container: "
+                f"{len(self.__restart_timestamps)} restarts within "
+                f"{self.__restart_window:.0f}s (USB remount flapping). "
+                "Manual intervention is required."
+            )
+            # Sticky degradation (review P1): the INTERNAL state becomes
+            # ERROR too, not just the published one — otherwise a later
+            # republish (DISCOVER_COMPONENTS, mount-cycle readiness check)
+            # would silently mask the failure back to READY. The flag also
+            # keeps the analysis gate closed and blocks every restart path
+            # until the next API (re)initialization.
+            self.__degraded = True
+            self.component_state_changed(ComponentState.ERROR)
+            self.__insurance_restart_pending = False
+            self.__restart_in_flight = False
+            self.__pending_generation = 0
+            return
+
+        self.__restart_timestamps.append(now)
+        self.__insurance_restart_pending = False
+        self.__restart_target_generation = (
+            self.__pending_generation or self.__bound_generation
+        )
+
+        # Close the analysis gate for the restart window and force-stop the
+        # in-flight scans: no partial verdict is published (issue #172). The
+        # engine flag is cleared so the readiness ping loop re-arms and the
+        # gate reopens once the container is RUNNING again.
+        self.__restart_in_flight = True
+        self.__scan_abort_epoch += 1
+        self.__engine_ready = False
+
+        self._stop_immediately()
+        self.__stop_eea_container()
+        # Reuse the bounded start + readiness ping path (issue #171).
+        self.__start_eea_container()
+
+    def __stop_eea_container(self) -> None:
+        """Stop the ESET LXC container, tolerating every failure mode.
+
+        Used by the restart-on-remount path (issue #172): the container may
+        already be STOPPED/STOPPING or missing, so any lxc-stop outcome is
+        tolerated and only logged. The bounded start path takes over from
+        here.
+        """
+        try:
+            result = subprocess.run(
+                ["lxc-stop", "-n", "saphir-container-eset"],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=LXC_STOP_TIMEOUT,
+            )
+        except subprocess.TimeoutExpired:
+            self.warn("Timed out stopping the ESET LXC container for the restart.")
+            return
+
+        if result.returncode != 0:
+            self.debug(
+                f"lxc-stop returned rc={result.returncode} (container already "
+                "stopped or missing); continuing with the restart."
+            )
+        else:
+            self.info("ESET LXC container stopped for the remount restart.")
+
+        # Bounded wait so the container really leaves RUNNING/STARTING before
+        # the start path runs again: a stopping container must not be mistaken
+        # for a running one (issue #172).
+        deadline = time.monotonic() + CONTAINER_STOP_WAIT_TIMEOUT
+        while time.monotonic() < deadline:
+            state = self.__get_container_state()
+            if state not in ("RUNNING", "STARTING"):
+                return
+            time.sleep(CONTAINER_STOP_POLL_INTERVAL)
+        self.warn(
+            "ESET LXC container is still running after the stop wait; the "
+            "start path will handle the residual state."
+        )
+
+    def __on_container_running(self) -> None:
+        """Rebind the mount generation when the container reaches RUNNING.
+
+        Called from the readiness ping loop (issue #171 machinery), so it
+        must never raise. While a restart is in flight, the fresh container
+        sees the current /media/usb mount: if no newer generation arrived
+        during the restart, the bound generation moves to the targeted one
+        and the analysis gate reopens. If a newer generation did arrive, one
+        more restart is scheduled so the coalesced generation is bound too
+        (the flap guard bounds the worst case).
+        """
+        try:
+            # The container reached RUNNING: from now on, remount events are
+            # handled by the event-driven path (insurance reset).
+            self.__remount_event_seen = False
+
+            if not self.__restart_in_flight:
+                return
+
+            pending = self.__pending_generation
+            target = self.__restart_target_generation
+            self.__restart_in_flight = False  # reopen the analysis gate
+
+            if pending and pending != target:
+                # A newer generation arrived during the restart: schedule
+                # exactly one more restart; it will bind the new generation.
+                self.info(
+                    f"USB mount generation {pending} arrived during the "
+                    "container restart: scheduling one more restart."
+                )
+                self.__schedule(
+                    self.__restart_settle_delay, self.__restart_container_guarded
+                )
+            else:
+                # No newer generation: the container bind matches the
+                # targeted generation, settle it.
+                if pending:
+                    self.__bound_generation = pending
+                self.__pending_generation = 0
+                self.debug(
+                    f"ESET LXC container restarted; bound USB mount generation "
+                    f"settled to {self.__bound_generation}."
+                )
+        except Exception as exc:  # noqa: BLE001 - the ping thread must never crash
+            self.error(
+                f"Unexpected error while rebinding the USB mount generation: {exc}"
+            )
+
+    def __maybe_insurance_restart(self) -> None:
+        """Schedule ONE idempotent restart when a remount event may be missed.
+
+        The remount events are not retained: if the controller missed one
+        (e.g. across an API re-ready), the container bind may be stale. When
+        the container is already RUNNING and no remount event has been seen
+        since the last known start, schedule one idempotent restart
+        (issue #172). Runs on a Timer thread, so it must never raise.
+        """
+        try:
+            if not self.__api_ready_seen:
+                # The remount events are only subscribed to once the API is
+                # ready: until then there is nothing to reconcile against.
+                return
+            if self.__degraded:
+                # Sticky degradation (review P1): no insurance restart after
+                # the flap give-up (manual intervention required).
+                return
+            if self.__restart_in_flight or self.__pending_generation:
+                return
+            if self.__remount_event_seen:
+                # The event-driven path already covers the latest remount.
+                return
+            if self.__get_container_state() != "RUNNING":
+                # Nothing running to refresh (or the state is unknown).
+                return
+            if self.__insurance_restart_pending:
+                return
+            self.debug(
+                "Insurance restart: the container is RUNNING and no remount "
+                "event was seen since its last start; refreshing the bind."
+            )
+            self.__insurance_restart_pending = True
+            self.__schedule(
+                self.__restart_settle_delay, self.__restart_container_guarded
+            )
+        except Exception as exc:  # noqa: BLE001 - Timer thread must never crash
+            self.error(f"Unexpected error in the insurance restart check: {exc}")
+
     def __start_container_guarded(self) -> None:
         """Run the container start under the start lock, never raising.
 
@@ -394,6 +861,10 @@ class EeaAntivirusController(AbstractAntivirusController):
             # Make sure the readiness ping loop runs so the component can
             # become READY even when the container was started elsewhere.
             self.__ping_eea()
+            # Insurance restart (issue #172): the container was already
+            # running when the start path ran; a remount event may have been
+            # missed since its last start.
+            self.__maybe_insurance_restart()
             return
 
         self.info("USB mount point ready: starting the ESET LXC container.")
@@ -525,6 +996,9 @@ class EeaAntivirusController(AbstractAntivirusController):
                 self.debug("ESET LXC container is RUNNING: ESET engine is ready.")
                 self._notify_engine_ready()
                 self.__end_ping_loop()
+                # Rebind the USB mount generation after a remount restart
+                # (issue #172); a no-op for the ordinary lazy start.
+                self.__on_container_running()
                 return
 
             if self.__ping_attempts >= self.__ping_max_attempts:
@@ -534,6 +1008,11 @@ class EeaAntivirusController(AbstractAntivirusController):
                     "checks; giving up (it will be retried on the next "
                     "component restart)."
                 )
+                if self.__restart_in_flight:
+                    # The restart could not bring the container back: reopen
+                    # the analysis gate so requests fail visibly instead of
+                    # being deferred forever (issue #172).
+                    self.__restart_in_flight = False
                 self.__end_ping_loop()
                 return
 
