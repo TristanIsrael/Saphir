@@ -37,8 +37,8 @@ from libsaphir._eea_antivirus_controller import EeaAntivirusController
 from safecor import ComponentState
 
 EEA_MODULE = "libsaphir._eea_antivirus_controller"
-CONTAINER_NAME = "saphir-container-eset"
-LXC_START_CMD = ["lxc-start", "-n", CONTAINER_NAME]
+CONTAINER_START_CMD = ["/usr/lib/saphir/bin/container-start.sh"]
+CONTAINER_STATE_CMD = "/usr/lib/saphir/bin/container-state.sh"
 
 
 def _proc(returncode: int = 0, stdout: str = "", stderr: str = ""):
@@ -53,8 +53,8 @@ class TestEeaContainerLazyStart(unittest.TestCase):
 
     def setUp(self):
         # Mock the Safecor API surface touched by the controller: System
-        # (mount watcher registration), subprocess.run (lxc-info/lxc-start)
-        # and Api (logging helpers of the base class).
+        # (mount watcher registration), subprocess.run (the container-*.sh
+        # wrappers) and Api (logging helpers of the base class).
         self.system_patch = patch(f"{EEA_MODULE}.System")
         self.mock_system = self.system_patch.start()
         self.run_patch = patch(f"{EEA_MODULE}.subprocess.run")
@@ -82,15 +82,17 @@ class TestEeaContainerLazyStart(unittest.TestCase):
         """Configure the fake subprocess.run.
 
         Args:
-            states: state-check results consumed in order by the lxc-info
-                pipeline; the last value repeats once the list is exhausted.
-                An empty string simulates an unknown state (lxc-info fails).
-            start_returncode: return code of the lxc-start call.
+            states: state-check results consumed in order by the
+                container-state.sh wrapper; the last value repeats once the
+                list is exhausted. An empty string simulates an unknown
+                state (the lxc-info pipeline inside the wrapper fails).
+            start_returncode: return code of the container-start.sh call.
         """
         state_values = list(states)
 
         def _run(args, **kwargs):
-            if isinstance(args, list):
+            command = args[0] if isinstance(args, (list, tuple)) else args
+            if command.endswith("container-start.sh"):
                 return _proc(start_returncode)
             value = state_values.pop(0) if len(state_values) > 1 else state_values[0]
             if value == "":
@@ -100,17 +102,23 @@ class TestEeaContainerLazyStart(unittest.TestCase):
         self.mock_run.side_effect = _run
 
     def _start_calls(self):
-        """List the recorded lxc-start calls (list first argument)."""
+        """List the recorded container-start.sh calls."""
         return [
             call
             for call in self.mock_run.call_args_list
-            if isinstance(call[0][0], list)
+            if isinstance(call[0][0], (list, tuple))
+            and call[0][0]
+            and call[0][0][0].endswith("container-start.sh")
         ]
 
     def _state_calls(self):
-        """List the recorded lxc-info state-check calls (shell string)."""
+        """List the recorded container-state.sh state-check calls."""
         return [
-            call for call in self.mock_run.call_args_list if isinstance(call[0][0], str)
+            call
+            for call in self.mock_run.call_args_list
+            if isinstance(call[0][0], (list, tuple))
+            and call[0][0]
+            and call[0][0][0].endswith("container-state.sh")
         ]
 
     @staticmethod
@@ -177,7 +185,7 @@ class TestEeaContainerLazyStart(unittest.TestCase):
 
         starts = self._start_calls()
         self.assertEqual(len(starts), 1)
-        self.assertEqual(starts[0][0][0], LXC_START_CMD)
+        self.assertEqual(starts[0][0][0], CONTAINER_START_CMD)
         self.mock_api.return_value.error.assert_not_called()
 
     def test_container_started_when_state_unknown(self):
@@ -268,7 +276,8 @@ class TestEeaContainerLazyStart(unittest.TestCase):
         started_once = []
 
         def _blocking_run(args, **kwargs):
-            if isinstance(args, list):
+            command = args[0] if isinstance(args, (list, tuple)) else args
+            if command.endswith("container-start.sh"):
                 # Hold the lock while the start is "in progress".
                 started.set()
                 release.wait(timeout=5)
@@ -324,9 +333,10 @@ class TestEeaContainerLazyStart(unittest.TestCase):
         still proceeds, and no error is logged."""
 
         def _run(args, **kwargs):
-            if isinstance(args, list):
-                return _proc(0)  # lxc-start succeeds
-            raise subprocess.TimeoutExpired(cmd="lxc-info", timeout=10.0)
+            command = args[0] if isinstance(args, (list, tuple)) else args
+            if command.endswith("container-start.sh"):
+                return _proc(0)  # the wrapper succeeds
+            raise subprocess.TimeoutExpired(cmd=CONTAINER_STATE_CMD, timeout=10.0)
 
         self.mock_run.side_effect = _run
 

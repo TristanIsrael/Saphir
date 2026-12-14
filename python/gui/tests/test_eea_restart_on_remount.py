@@ -58,11 +58,11 @@ def _proc(returncode: int = 0, stdout="", stderr=""):
 class FakeLxc:
     """Stateful fake for ``subprocess.run`` covering the EEA commands.
 
-    - shell strings (the lxc-info state pipeline) report the simulated
-      container state;
-    - lxc-start / lxc-stop mutate the state and are tracked (optionally
-      gated by events to hold a lifecycle operation in flight, and counted
-      for a single-lifecycle-operation assertion);
+    - the container-state.sh wrapper (the lxc-info state pipeline) reports
+      the simulated container state;
+    - container-start.sh / container-stop.sh mutate the state and are
+      tracked (optionally gated by events to hold a lifecycle operation in
+      flight, and counted for a single-lifecycle-operation assertion);
     - scan-file.sh, stop-all-scans.sh and the get-eea-*.sh scripts return
       canned results.
     """
@@ -87,15 +87,15 @@ class FakeLxc:
         self._lock = threading.Lock()
 
     def __call__(self, args, **kwargs):
-        if isinstance(args, str):
-            # lxc-info state pipeline.
+        cmd = args[0] if args else ""
+
+        if cmd.endswith("container-state.sh"):
+            # lxc-info state pipeline inside the wrapper.
             if self.state == "":
                 return _proc(1, stderr="lxc-info: Failed to connect to LXC")
             return _proc(0, stdout=f"{self.state}\n")
 
-        cmd = args[0] if args else ""
-
-        if cmd == "lxc-start":
+        if cmd.endswith("container-start.sh"):
             with self._lock:
                 self.starts += 1
                 self.active_lifecycle += 1
@@ -114,7 +114,7 @@ class FakeLxc:
                 with self._lock:
                     self.active_lifecycle -= 1
 
-        if cmd == "lxc-stop":
+        if cmd.endswith("container-stop.sh"):
             with self._lock:
                 self.stops += 1
                 self.active_lifecycle += 1
@@ -163,8 +163,8 @@ class TestEeaRestartOnRemount(unittest.TestCase):
 
     def setUp(self):
         # Mock the Safecor API surface touched by the controller: System
-        # (mount watcher + remount watcher), subprocess.run (lxc-*) and Api
-        # (logging/publishing helpers of the base class).
+        # (mount watcher + remount watcher), subprocess.run (the container-*.sh
+        # wrappers) and Api (logging/publishing helpers of the base class).
         self.system_patch = patch(f"{EEA_MODULE}.System")
         self.mock_system = self.system_patch.start()
         self.run_patch = patch(f"{EEA_MODULE}.subprocess.run")
@@ -740,8 +740,12 @@ class TestEeaRestartOnRemount(unittest.TestCase):
         fake = self.fake
 
         def hanging_stop(args, **kwargs):
-            if isinstance(args, list) and args and args[0] == "lxc-stop":
-                raise subprocess.TimeoutExpired("lxc-stop", 30)
+            if (
+                isinstance(args, list)
+                and args
+                and args[0].endswith("container-stop.sh")
+            ):
+                raise subprocess.TimeoutExpired("container-stop.sh", 30)
             return fake(args, **kwargs)
 
         self.mock_run.side_effect = hanging_stop
@@ -882,8 +886,12 @@ class TestEeaRestartOnRemount(unittest.TestCase):
         fake = self.fake
 
         def exploding(args, **kwargs):
-            if isinstance(args, list) and args and args[0] == "lxc-stop":
-                raise RuntimeError("lxc-stop exploded")
+            if (
+                isinstance(args, list)
+                and args
+                and args[0].endswith("container-stop.sh")
+            ):
+                raise RuntimeError("container-stop.sh exploded")
             return fake(args, **kwargs)
 
         self.mock_run.side_effect = exploding

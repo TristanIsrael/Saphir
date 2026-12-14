@@ -197,7 +197,8 @@ Key points:
   `/media/usb` and fail loudly when the mount was not up yet, so the container never
   started. Instead, `EeaAntivirusController` subscribes to `System.on_usb_mountpoint_ready`
   when its API becomes ready (gated on DEVMODE, like the base class) and runs
-  `lxc-start -n saphir-container-eset` once the mount point is available (idempotent,
+  the `container-start.sh` wrapper (`lxc-start -n saphir-container-eset`) once
+  the mount point is available (idempotent,
   guarded by a lock, bounded retry on transient failure); a bounded readiness ping loop
   then drives the component to READY once the container is RUNNING. The `optional` LXC
   bind for `/media/usb` is best-effort: the start happens after the mount point is

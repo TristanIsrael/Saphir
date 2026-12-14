@@ -689,10 +689,13 @@ class EeaAntivirusController(AbstractAntivirusController):
         already be STOPPED/STOPPING or missing, so any lxc-stop outcome is
         tolerated and only logged. The bounded start path takes over from
         here.
+
+        The stop is deliberately forced (-k to kill, in the container-stop.sh
+        wrapper) because the lxc-stop command otherwise hangs.
         """
         try:
             result = subprocess.run(
-                ["lxc-stop", "-n", "saphir-container-eset"],
+                ["/usr/lib/saphir/bin/container-stop.sh"],
                 check=False,
                 capture_output=True,
                 text=True,
@@ -870,7 +873,7 @@ class EeaAntivirusController(AbstractAntivirusController):
         self.info("USB mount point ready: starting the ESET LXC container.")
         try:
             result = subprocess.run(
-                ["lxc-start", "-n", "saphir-container-eset"],
+                ["/usr/lib/saphir/bin/container-start.sh"],
                 check=False,
                 capture_output=True,
                 text=True,
@@ -936,16 +939,15 @@ class EeaAntivirusController(AbstractAntivirusController):
     def __get_container_state(self) -> str:
         """Return the state of the ESET LXC container, or "" if unknown.
 
-        The state is read via lxc-info; the call is bounded by a timeout so
-        a hung command cannot block the caller (the Safecor mount watcher
-        thread or a ping Timer thread), which must stay responsive.
+        The state is read via the container-state.sh wrapper (an lxc-info
+        pipeline); the call is bounded by a timeout so a hung command cannot
+        block the caller (the Safecor mount watcher thread or a ping Timer
+        thread), which must stay responsive.
         """
-        cmd = "lxc-info -n saphir-container-eset | grep '^State' | awk '{print $2}'"
         try:
             result = subprocess.run(
-                cmd,
+                ["/usr/lib/saphir/bin/container-state.sh"],
                 check=False,
-                shell=True,
                 capture_output=True,
                 text=True,
                 timeout=CONTAINER_STATE_TIMEOUT,
@@ -983,8 +985,9 @@ class EeaAntivirusController(AbstractAntivirusController):
     def __ping_step(self) -> None:
         """Run one iteration of the readiness ping loop.
 
-        Driven by the observed container state (not by the shell pipeline
-        exit status, which always reflects awk and is meaningless here):
+        Driven by the observed container state (not by the exit status of
+        the container-state.sh wrapper, which reflects the awk step and is
+        meaningless here):
         while the container is not RUNNING, the loop reschedules itself
         within its bounded budget.
         """

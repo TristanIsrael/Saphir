@@ -24,6 +24,9 @@ get-eea-version.sh
 get-eea-description.sh
 get-eea-licence.sh
 stop-all-scans.sh
+container-start.sh
+container-stop.sh
+container-state.sh
 "
 
 package() {
@@ -36,6 +39,9 @@ package() {
     install -D -m755 "$srcdir"/get-eea-description.sh "$pkgdir"/usr/lib/saphir/bin/get-eea-description.sh
     install -D -m755 "$srcdir"/get-eea-licence.sh "$pkgdir"/usr/lib/saphir/bin/get-eea-licence.sh
     install -D -m755 "$srcdir"/stop-all-scans.sh "$pkgdir"/usr/lib/saphir/bin/stop-all-scans.sh
+    install -D -m755 "$srcdir"/container-start.sh "$pkgdir"/usr/lib/saphir/bin/container-start.sh
+    install -D -m755 "$srcdir"/container-stop.sh "$pkgdir"/usr/lib/saphir/bin/container-stop.sh
+    install -D -m755 "$srcdir"/container-state.sh "$pkgdir"/usr/lib/saphir/bin/container-state.sh
 }
 sha512sums="
 20cc15be276e85808a46495829eae6e38a55bee797d72d8cf95eaa542a2bcff834939ff856a1778de04a6ac3199413c5d79b501af676febcaf5174ecdd4a7258  av-controller.initd
@@ -45,5 +51,8 @@ f56f0b4f3254ad9307fb4155852d12252d6c4ec8d413dc78979437dba8589699ec400e0a12451f55
 c534c051e5eb281bd8bb6f218e54e97c870031591b9e12cf568004b43458636f794bb49560789fa2b929d51dfbf56a6c85363beee9d98c91b599f0a0462b167f  get-eea-version.sh
 08b6967eee224e8bd738c8fecee56d0cdf7eb4fdbfa503036efafac4387c4802f438ff3af4bae009b2cd04a49e79ab77ee2c982f34b0247ed0517619bbe4fffb  get-eea-description.sh
 d9db12dac49a2ea15815b7a88084e2307ffcc16eb6819ec7a0fd8138c68cb52ca6bc358fc5ee3d84fb79a9caf677420b7867912977c80cc7560f79ee6fa5e532  get-eea-licence.sh
-7a7c9db603880d2a56fe54768c5ea6668cbe17179d27b1b460d6b9de9b3e04ca039d4529e3f26926a23b4be03d1abd7409dd2b95f0c533330f320a4a32a2d7cf  stop-all-scans.sh
+12bce03ea72857cfb5562fcea31adcfdcf1bdd3b46d10fdc2497af98b8b64c823dac8f2f320a70884b700712a49be80fa594e10ecff6d52b9ec94f984b302b5b  stop-all-scans.sh
+2ce15d70b634a41a94821360701eba56e6b2c41a7baf91c6e585c82c38b0152b284a52741808ea9c5a46fc99b0e08df4d0299d414e38b3e2c2acc06c23ec5172  container-start.sh
+95bb19d262972af67d0763bb432fcf3eab716609b6c8a974f988f23a56caddeb385ca7ceb77551a54a9b763486ddd1bf352a7eadbd67044f919224eec656dbdb  container-stop.sh
+18caf207992ffcbb569fded414a215eba1b9d1dabf15de70f3fc7b7b62c99699bc1f48b23d385d9f2237e3cb0a3b4d921d8dae983254c94cc9ead1fbc4313744  container-state.sh
 "
