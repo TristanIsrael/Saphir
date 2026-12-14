@@ -226,10 +226,10 @@ Maintain a dedicated workspace under:
 
 Use the following structure:
 
-- `SYSTEM_UNDER_TEST.md`: description of the target system, its components and environment.
+- `system-under-test.md`: description of the target system, its components and environment.
 - `connection.md`: connection procedures, access methods and prerequisites.
-- `ENVIRONMENT.md`: test environment configuration and setup.
-- `TEST_PROCEDURES.md`: reusable test procedures.
+- `environment.md`: test environment configuration and setup.
+- `test-procedures.md`: reusable test procedures.
 - `helpers/`: reusable helper scripts and utilities.
 - `scenarios/`: documented test scenarios.
 - `results/`: test execution reports and relevant evidence.
@@ -244,9 +244,9 @@ Keep this workspace organized and avoid unnecessary duplication.
 
 Before attempting to connect to a system under test:
 
-1. Read `SYSTEM_UNDER_TEST.md`.
+1. Read `system-under-test.md`.
 2. Read `connection.md`.
-3. Check `ENVIRONMENT.md` for prerequisites and configuration.
+3. Check `environment.md` for prerequisites and configuration.
 4. Inspect existing connection helpers.
 5. Verify whether the documented connection procedure is still applicable.
 

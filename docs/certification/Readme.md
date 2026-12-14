@@ -9,15 +9,15 @@ the Saphir product packaging (no APKBUILD changes, no product dependencies).
 
 ```
 docs/certification/
-├── README.md                     # this file
+├── Readme.md                     # this file
 ├── DAT_Saphir_original.odt       # canonical style template (SHARED, all languages)
 ├── build/                        # shared, language-agnostic tooling
 │   ├── environment.md            # toolchain setup, security constraints
-│   ├── gate_report.md            # pandoc fidelity gate (verified style mapping)
+│   ├── gate-report.md            # pandoc fidelity gate (verified style mapping)
 │   ├── build.py                  # CLI: <lang> {extract|odt|pdf|all}
 │   ├── odt_extract.py            # ODT -> Markdown extraction (stdlib only)
 │   ├── prepare_template.py       # canonical ODT -> pandoc-compatible template
-│   ├── gate_fidelity.py          # regenerates gate_report.md
+│   ├── gate_fidelity.py          # regenerates gate-report.md
 │   ├── odt_fixup.py              # structural join: TOC field, tables, page breaks, frames
 │   └── export_pdf.py             # ODT -> PDF (UNO TOC refresh + export)
 ├── templates/                    # (generated, gitignored) derived template + gate artifacts
@@ -123,7 +123,7 @@ support them.
 `DAT_Saphir_original.odt` is the **only** style source of truth, common to all
 languages. It is read-only: the pipeline never modifies it. The ODT build
 derives a pandoc-compatible template (`templates/DAT_template_pandoc.odt`,
-gitignored) from it; `build/gate_report.md` records the verified
+gitignored) from it; `build/gate-report.md` records the verified
 element-to-style mapping produced by the fidelity gate.
 
 ## Environment & security
@@ -137,7 +137,7 @@ environment (trusted internal documents only, no JVM, no pandoc
 ## Tooling notes
 
 - `python3 docs/certification/build/gate_fidelity.py` re-runs the pandoc
-  fidelity gate and rewrites `build/gate_report.md`. Run it (then
+  fidelity gate and rewrites `build/gate-report.md`. Run it (then
   `prepare_template.py` and a full `build.py <lang> all`) after any pandoc or
   LibreOffice upgrade.
 - All build scripts are standard-library only; the PDF export additionally

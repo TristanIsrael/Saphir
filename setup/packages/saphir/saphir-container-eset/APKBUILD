@@ -5,7 +5,7 @@
 # It must be built on a regular virtual machine
 #
 pkgname=saphir-container-eset
-pkgver=2.2
+pkgver=2.3
 pkgrel=0
 pkgdesc="Saphir - LXC Container for ESET Antivirus"
 url="https://alefbet.net/"
@@ -19,7 +19,7 @@ subpackages=""
 replaces=""
 builddir="$srcdir/"
 options="!check"  # no tests provided
-source="https://download.eset.com/com/eset/apps/business/efs/linux/latest/eeau_x86_64.bin"
+source="https://download.eset.com/com/eset/apps/business/eea/linux/g2/latest/eeau_x86_64.bin"
 installer_name="eeau_x86_64.bin"
 
 clean() {    
@@ -79,16 +79,17 @@ build() {
     echo "Get an IP address"
     sudo lxc-attach -P "$srcdir" -n $pkgname -- dhclient
 
-    echo Update APT
-    #sudo chroot "$srcdir/$pkgname"/rootfs apt clean
-    #sudo chroot "$srcdir/$pkgname"/rootfs rm -rf /var/lib/apt/lists/*
+    echo Upgrade the system    
+    sudo lxc-attach -P "$srcdir" -n $pkgname -- apt clean
+    sudo lxc-attach -P "$srcdir" -n $pkgname -- sh -c 'rm -rf /var/lib/apt/lists/*'
     echo "deb http://security.debian.org/debian-security trixie-security main" | sudo tee -a "$srcdir/$pkgname"/rootfs/etc/apt/sources.list
     echo "deb http://deb.debian.org/debian trixie-updates main" | sudo tee -a "$srcdir/$pkgname"/rootfs/etc/apt/sources.list
     sudo lxc-attach -P "$srcdir" -n $pkgname -- apt-get update
     sudo lxc-attach -P "$srcdir" -n $pkgname -- apt-get upgrade -y
 
     echo Install dependencies
-    sudo lxc-attach -P "$srcdir" -n $pkgname -- apt-get install -y procps libcurl4
+    sudo lxc-attach -P "$srcdir" -n $pkgname -- apt-get install -y procps 
+    sudo lxc-attach -P "$srcdir" -n $pkgname -- apt-get install -y libcurl4
 
     echo Execute ESET post install script
     sudo lxc-attach -P "$srcdir" -n $pkgname -- env ESET_DISABLE_WAP=1 DISABLE_NFTABLES=1 /root/postinst configure
@@ -122,7 +123,7 @@ build() {
     echo Add mount points
     echo "" | sudo tee -a config > /dev/null
     echo "lxc.mount.entry = /media/usb media/usb none bind,optional,create=dir,noexec,nodev,nosuid" | sudo tee -a config > /dev/null
-    echo "lxc.mount.entry = /tmp tmp none bind,optional,create=dir,noexec,nodev,nosuid" | sudo tee -a config > /dev/null
+    #echo "lxc.mount.entry = /tmp tmp none bind,optional,create=dir,noexec,nodev,nosuid" | sudo tee -a config > /dev/null
 
     # In the post-install script we create an overlay FS
     echo "lxc.rootfs.path = dir:/mnt/merged" | sudo tee -a config > /dev/null
@@ -130,9 +131,6 @@ build() {
 
     # Remove the network
     sudo sed -i '/^lxc\.net\.0\.\(type = veth\|link = lxcbr0\|flags = up\)$/d' config
-
-    # Remove network configuration in the lxc
-    sudo sed -i '/^lxc\.rootfs\.path/d' config    
 
     # Since 2.0 We use Squashfs to make it smaller and quicker
     # Tar container
@@ -157,5 +155,5 @@ package() {
 }
 
 sha512sums="
-d640faa749aa50e84140895c39c3e80366ce897ce307b6a107f45aff880001e52c3ed13c5a31e2a9cb284e9138b79fa3622e56db651d116632938ea29566a478  eeau_x86_64.bin
+660c9fb067daaaddd3f9e17338ba2f2e3f1f88e8911d0c0be08916b66c62b1778084b52a318069ce9d3bd3db12d925180b9f1187d062d8776c7273262c698e5c  eeau_x86_64.bin
 "

@@ -27,7 +27,7 @@ Subclasses implement the abstract hooks: `_on_api_ready`, `_analyse_file`, `_sto
 
 ## EeaAntivirusController
 
-`EeaAntivirusController` — **single worker**; scans through shell scripts wrapping the LXC container (`/usr/lib/saphir/bin/scan-file.sh` then `get-scan-result.sh`, i.e. odscan + lslog); richer return codes (`0`=clean, `10`=incomplete→clean, `50`=infected); pings `lxc-info` for readiness.
+`EeaAntivirusController` — **single worker**; scans through shell scripts wrapping the LXC container (`/usr/lib/saphir/bin/scan-file.sh` then `get-scan-result.sh`, i.e. odscan + lslog); richer return codes (`0`=clean, `10`=incomplete→clean, `50`=infected); pings the `container-state.sh` wrapper (an `lxc-info` pipeline) for readiness; container lifecycle operations (start / stop / state) go through the `/usr/lib/saphir/bin/container-*.sh` wrappers so they can be replayed from the DomU shell.
 
 ## MockAntivirusController (DEVMODE)
 

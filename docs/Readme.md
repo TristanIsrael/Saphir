@@ -43,13 +43,13 @@
 | Document | Concern |
 |----------|---------|
 | [`security/security-model.md`](security/security-model.md) | Sheep-dip threat model, defense layers, open integrity gaps, platform baseline |
-| [`security/audits/security-2026-12-09.md`](security/audits/security-2026-12-09.md) | Full security audit (Rev 1) — 0 CRITICAL, 5 HIGH, 19 MEDIUM, 21 LOW; verdict REJECTED; remediation roadmap |
+| [`security/audits/security-2026-12-09/security-2026-12-09.md`](security/audits/security-2026-12-09/security-2026-12-09.md) | Full security audit (Rev 1) — 0 CRITICAL, 5 HIGH, 19 MEDIUM, 21 LOW; verdict REJECTED; remediation roadmap |
 
 ## Certification
 
 | Document | Concern |
 |----------|---------|
-| [`certification/README.md`](certification/README.md) | DAT (Dossier d'Architecture Technique): Markdown sources, on-demand ODT/PDF build pipeline (pandoc + LibreOffice), fidelity gate, environment & security constraints |
+| [`certification/Readme.md`](certification/Readme.md) | DAT (Dossier d'Architecture Technique): Markdown sources, on-demand ODT/PDF build pipeline (pandoc + LibreOffice), fidelity gate, environment & security constraints |
 
 ## Project status & trackers
 
@@ -62,4 +62,4 @@
 
 ## Archive
 
-[`archive/`](archive/README.md) — frozen historical documents (legacy documentation, completed plans & analyses).
+[`archive/`](archive/Readme.md) — frozen historical documents (legacy documentation, completed plans & analyses).

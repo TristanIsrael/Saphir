@@ -30,7 +30,7 @@
    GitHub issue per the project issue-tracking rules. A single `FAIL` in a **Security** section blocks
    the overall verdict unless the residual risk is explicitly accepted in writing by the product owner.
 6. **Known audit gaps**: some security cases tag an `SPH-xxx` reference from the
-   [2026-12-09 security audit](../../security/audits/security-2026-12-09.md). These describe the
+   [2026-12-09 security audit](../../security/audits/security-2026-12-09/security-2026-12-09.md). These describe the
    **expected** posture; where a finding is still open, the case may legitimately `FAIL` on current
    builds. Mark such a result `FAIL (known gap SPH-xxx)` and cross-reference the audit — do **not**
    silently mark it `PASS`.
@@ -632,7 +632,7 @@ Priority: **P1** = core/security gate, **P2** = important, **P3** = informationa
 | State machine, invariants I1–I9, scenarios | [`../../specifications/workflow.md`](../../specifications/workflow.md) |
 | Multi-domain topology | [`../../specifications/topology.md`](../../specifications/topology.md) |
 | Security model & defense layers | [`../../security/security-model.md`](../../security/security-model.md) |
-| Security audit 2026-12-09 (SPH-xxx findings) | [`../../security/audits/security-2026-12-09.md`](../../security/audits/security-2026-12-09.md) |
+| Security audit 2026-12-09 (SPH-xxx findings) | [`../../security/audits/security-2026-12-09/security-2026-12-09.md`](../../security/audits/security-2026-12-09/security-2026-12-09.md) |
 | Test strategy & validation environment | [`../../development/testing.md`](../../development/testing.md) |
 | Certification — hardening (§7), configuration (§8), logging/debug (§9), quality/tests (§14) | [`../../certification/french/source/`](../../certification/french/source/) |
 | Project status & known issues | [`../../project-status.md`](../../project-status.md) |

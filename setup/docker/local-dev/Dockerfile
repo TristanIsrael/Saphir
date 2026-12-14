@@ -20,7 +20,22 @@ RUN apk update && \
         coreutils \
         util-linux \
         sudo \
-        shadow
+        shadow \
+        lxc \
+        dnsmasq \
+        iptables \
+        iproute2 \
+        squashfs-tools \
+        binutils
+
+# The LXC packages above are needed to build saphir-container-eset in this
+# image: the APKBUILD boots a real LXC container (lxc-start/lxc-attach +
+# dhclient + apt) and squashes its rootfs (mksquashfs), while setup-
+# lxc-network.sh (same directory) provides the in-container network setup
+# (bridge/dnsmasq/NAT). Note: `lxc` is very likely also pulled in by
+# safecor-container-debian (a makedepends of the APKBUILD) via abuild's
+# dependency resolution, but it is listed here explicitly so the dev image
+# stays self-contained. See docs/development/building.md.
 
 # Get the official key for Safecor repository
 RUN curl -L -o /etc/apk/keys/safecor.rsa.pub https://alefbet.net/github/safecor/safecor.rsa.pub

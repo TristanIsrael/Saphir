@@ -151,9 +151,10 @@ Naming conventions:
 ## Documentation standards
 
 - Write documentation, comments and commits in english language even if the prompt is in another language.
+- Markdown file names must be lowercase kebab-case (words separated by hyphens, e.g. `security-model.md`). Exceptions: `AGENTS.md` keeps its all-caps name; Readme files use the `Readme.md` convention (lowercase except the first letter, e.g. `Readme.md`, `Readme.fr.md`); skill files keep the `SKILL.md` name required by the OpenCode skill framework.
 - Update the documentation in /docs and the Doxygen comments of the source code up to date when applying changes.
-- Keep `Readme.md` / `README.fr.md` ("Current features") and the user manual (Saphir wiki, `User-manual.md`) in sync with user-visible changes.
-- Keep `README.fr.md` (French language) and `README.md` (English language) in sync together.
+- Keep `Readme.md` / `Readme.fr.md` ("Current features") and the user manual (Saphir wiki, `User-manual.md`) in sync with user-visible changes.
+- Keep `Readme.fr.md` (French language) and `Readme.md` (English language) in sync together.
 - Use the documentation from **Safecor** to adapt the behaviour of Saphir.
 - All the interactions of Saphir and Safecor must use Safecor's API.
 - The integration layer between Saphir and the machine is Safecor **exclusively**.
