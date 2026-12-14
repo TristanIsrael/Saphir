@@ -49,7 +49,7 @@
 
 | Document | Concern |
 |----------|---------|
-| [`certification/README.md`](certification/README.md) | DAT (Dossier d'Architecture Technique): Markdown sources, on-demand ODT/PDF build pipeline (pandoc + LibreOffice), fidelity gate, environment & security constraints |
+| [`certification/Readme.md`](certification/Readme.md) | DAT (Dossier d'Architecture Technique): Markdown sources, on-demand ODT/PDF build pipeline (pandoc + LibreOffice), fidelity gate, environment & security constraints |
 
 ## Project status & trackers
 
@@ -62,4 +62,4 @@
 
 ## Archive
 
-[`archive/`](archive/README.md) — frozen historical documents (legacy documentation, completed plans & analyses).
+[`archive/`](archive/Readme.md) — frozen historical documents (legacy documentation, completed plans & analyses).

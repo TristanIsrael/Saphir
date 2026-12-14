@@ -92,7 +92,7 @@ labels: feature
 - [ ] RF-1..N satisfied
 - [ ] Tests added and green
 - [ ] Lint / typecheck OK
-- [ ] Docs updated: `/docs` + Doxygen (implementation files) + `README.md` & `README.fr.md` + `docs/manual.md` (if user-visible)
+- [ ] Docs updated: `/docs` + Doxygen (implementation files) + `Readme.md` & `Readme.fr.md` + `docs/manual.md` (if user-visible)
 - [ ] EN/FR bilingual
 - [ ] No commit without approval
 

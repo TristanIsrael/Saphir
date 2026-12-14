@@ -9,7 +9,7 @@
 
 | Concern | Document |
 |---------|----------|
-| Product purpose & threat context (sheep-dip concept) | [`../../README.md`](../../README.md) (root) |
+| Product purpose & threat context (sheep-dip concept) | [`../../Readme.md`](../../Readme.md) (root) |
 | NFRs (integrity, source integrity, engine minimum, dirty state, translatability) | [`../specifications/features.md`](../specifications/features.md) §2 |
 | Invariants (I3 copy-only-clean, I7 consensus, I6 locking) | [`../specifications/workflow.md`](../specifications/workflow.md) §5 |
 | Repository as the only data exchange point | [`../architecture/decisions/0003-repository-only-data-exchange.md`](../architecture/decisions/0003-repository-only-data-exchange.md) |
@@ -28,7 +28,7 @@
 or having been transported outside the offices (internet downloads, personal USB drives, media
 that left the premises) — is a **potential threat**. Files transferred between confidentiality
 levels must be regulated and **processed through a secure workstation** before entering the
-internal IT systems (see the root [`README.md`](../../README.md), "Typical threat management").
+internal IT systems (see the root [`Readme.md`](../../Readme.md), "Typical threat management").
 
 **The product is the control.** Saphir is a *sheep-dip*: the physical barrier between untrusted
 media and the protected network. A file must pass through Saphir (scan → consensus → copy of
