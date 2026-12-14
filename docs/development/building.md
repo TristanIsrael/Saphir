@@ -1,7 +1,7 @@
 # Saphir — Building
 
 > **Status**: Stable
-> **Last updated**: 2026-11-20
+> **Last updated**: 2026-12-13
 > **Audience**: developers (human and AI agents) building Saphir locally, in CI, or as a bootable ISO
 > **Scope**: the build paths of Saphir — the local dev environment (Docker), the chroot validation build, the GitHub Actions CI pipeline, the bootable ISO build, and the versioning/coherence rules that bind them together.
 
@@ -63,6 +63,60 @@ Configurable via environment variables (the script ships with macOS defaults):
 If the host is not x86_64, the container is started with `--platform linux/amd64` emulation.
 
 Inside the container, build as `builder` with abuild (e.g. `abuild checksum && abuild -r -f` in `setup/packages/saphir/<pkg>`).
+
+### 2.3 Building `saphir-container-eset` (LXC container)
+
+> **⚠ Build constraint (validated 2026-12, issue #173).** This package boots a **real
+> LXC container** during `build()`. LXC needs the `clone3` syscall, which the **Docker
+> Desktop for macOS LinuxKit kernel (`7.0.*-linuxkit`) does not implement** (ENOSYS), so
+> **no LXC container can start inside the local-dev Docker container on macOS** and this
+> package **cannot be built there**. Build it on a **regular Linux VM with a standard
+> kernel**, as the APKBUILD header requires. Evidence: investigation `lxc-start-docker`
+> (EXP-001..014; workspace since deleted), durable findings preserved in
+> `docs/memory/lessons-learned.md` § "LXC Cannot Start in Docker Desktop on macOS (clone3 ENOSYS)".
+
+The `saphir-container-eset` package installs ESET inside the Debian template via
+`lxc-start` + `lxc-attach` + `dhclient` + apt over HTTP, then squashes the rootfs with
+`mksquashfs`. It cannot be built in CI (§4.4) or by `chroot-build.sh`; only **outbound
+HTTP** is required (apt + the ESET binary download).
+
+The local-Docker privileged workflow below therefore **does not work on macOS Docker
+Desktop** (missing `clone3`). It is documented for host kernels that do provide `clone3`
+(e.g. a standard Linux host); on macOS, use a regular Linux VM.
+
+Workflow (on Apple Silicon the container runs under QEMU emulation — expect the build to be slow):
+
+1. Rebuild the image if the `Dockerfile` changed — it installs the LXC build tooling (`lxc`, `dnsmasq`, `iptables`, `iproute2`, `squashfs-tools`, `binutils`):
+
+   ```bash
+   cd setup/docker/local-dev
+   bash create-dev-image.sh
+   ```
+
+2. Start the **privileged** shell (LXC needs `--privileged`; the unprivileged `docker-cmd.sh` will not work):
+
+   ```bash
+   bash docker-shell-privileged.sh
+   ```
+
+3. Inside the container, set up the network for the LXC guest — bridge `lxcbr0` + dnsmasq DHCP/DNS + NAT through the container's egress interface. The script is idempotent (safe to re-run) and writes a public resolver into `/etc/resolv.conf` to work around the Docker DNS trap (see notes below):
+
+   ```bash
+   sudo sh /home/builder/src/Saphir/setup/docker/local-dev/setup-lxc-network.sh
+   ```
+
+4. Build the package as `builder` (the abuild private key is mounted by `docker-shell-privileged.sh`):
+
+   ```bash
+   cd /home/builder/src/Saphir/setup/packages/saphir/saphir-container-eset
+   abuild -r
+   ```
+
+Notes:
+
+- **DNS trap**: Docker rewrites `/etc/resolv.conf` at container start to point at `127.0.0.11` (Docker's embedded DNS), which the LXC guest cannot reach — and the APKBUILD copies the build host's `/etc/resolv.conf` into the guest rootfs, so `apt-get update` would fail on name resolution. `setup-lxc-network.sh` fixes this at run time by writing `nameserver 8.8.8.8` into `/etc/resolv.conf` before the build.
+- **cgroup v2**: the LinuxKit kernel uses cgroup v2, and there is a secondary, **non-fatal** cgroup delegation `EBUSY` when the root cgroup is populated (see the constraint above). On kernels that do provide `clone3`, the image's LXC (Alpine 3.24) supports cgroup v2 — no extra configuration needed.
+- The LXC template `safecor-container-debian` comes from the Safecor repository via the APKBUILD's `makedepends` (abuild installs it automatically).
 
 ---
 
@@ -142,7 +196,7 @@ Dependency resolution always pulls **Safecor** from the **edge** repository: `ht
 
 ### 4.4 The `saphir-container-eset` job
 
-Its gate is `false && …`, so the job **never runs** on GitHub ("The container archive cannot be built on GitHub" — it needs host privileges and a live ESET binary download). `saphir-av-eset` resolves the container APK from the official Saphir repository instead.
+Its gate is `false && …`, so the job **never runs** on GitHub ("The container archive cannot be built on GitHub" — it needs host privileges and a live ESET binary download). `saphir-av-eset` resolves the container APK from the official Saphir repository instead. For a local build of this package, see [§2.3](#23-building-saphir-container-eset-lxc-container) (privileged local-dev container).
 
 ---
 
