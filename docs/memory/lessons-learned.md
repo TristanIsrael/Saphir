@@ -31,7 +31,7 @@
 
 **Correct pattern**: Only event-driven consumers (`System.on_usb_mountpoint_ready`) or bounded local checks (`System.is_usb_mountpoint_ready()`, out of NFR-3 scope) can reliably observe the mount.
 
-**Restart behavior**: `DirectMountManager` restarts sshfs at `/media/usb` on **every disk event** (DISK_STATE → `__restart_sshfs`, L494-557): SIGKILL process group → best-effort `fusermount3 -u` (no retry; EBUSY logged and proceeded past) → relaunch + remount. No mount-propagation options anywhere in the manager. See `unresolved.md` (F12) for the open container-bind interaction risk.
+**Restart behavior**: `DirectMountManager` restarts sshfs at `/media/usb` on **every disk event** (DISK_STATE → `__restart_sshfs`, L494-557): SIGKILL process group → best-effort `fusermount3 -u` (no retry; EBUSY logged and proceeded past) → relaunch + remount. No mount-propagation options anywhere in the manager. **Confirmed** by the #172 investigation (`.opencode/investigations/f12-sshfs-remount-lxc-bind/`): the restart stale-binds the LXC mount in the ESET container with no self-heal. Fix (issue #172, in review): remount-generation publication + controller-driven container restart — see `unresolved.md` (F12).
 
 ---
 
@@ -66,3 +66,37 @@
 **CI implication (verified)**: The `detect-changes` job in `.github/workflows/build-all.yml` maps only `[saphir]="setup/packages/saphir/saphir"` in its path array — changes under other package directories (`saphir-lib`, `saphir-av-eset`, …) do **not** flag any package as changed.
 
 **Workaround (used for #171)**: `workflow_dispatch` with force flags (`force-saphir-lib`, `force-saphir-av-eset`). Tracked as a deferred item in `unresolved.md`.
+
+---
+
+## LXC Cannot Start in Docker Desktop on macOS (clone3 ENOSYS)
+
+**Verified**: 2026-12-13 (investigation `lxc-start-docker`, EXP-001..014 — workspace since deleted from `.opencode/investigations/`; durable findings preserved in this section)
+
+**Reusable fact**: The Docker Desktop for macOS LinuxKit kernel (`7.0.14-linuxkit`, observed Nov 2026 build) does **not** implement the `clone3` syscall (ENOSYS, errno 38) on either x86_64 or aarch64. Confirmed via direct C `syscall(SYS_clone3, …)` probes with positive controls (`getpid`/`getuid` succeed) and negative controls (invalid syscall number 9999 returns identical ENOSYS). A syscall-table probe shows `pidfd_open` (#434) implemented but `clone3` (#435) absent — a pattern impossible for any upstream kernel, confirming a custom trimmed LinuxKit build. `io_uring_setup` is also ENOSYS despite `io_uring_disabled=0`, consistent with compiled-out syscalls.
+
+**Consequence**: LXC 7.0 (Alpine 3.24) requires `clone3` to spawn containers with namespaces. **No LXC container can start** inside the `saphir-dev` Docker container on macOS. Reproduced with a minimal busybox rootfs — the failure is not ESET-specific. Seccomp (on/off), capabilities (full/default), cgroup delegation, host architecture (amd64 emulation vs native arm64) were all ruled out by controlled experiments (EXP-010, EXP-011, EXP-014). `fork()` and `unshare()` work correctly; `runc` tolerates missing `clone3` via legacy `clone()` fallback, but LXC 7.0 does not.
+
+**Secondary (confirmed, masked)**: cgroup v2 delegation EBUSY from a populated root cgroup is real and fixable (empty root → all controller enables succeed), but non-fatal — fixing it does not let the container start (EXP-006 Case B). It would only surface on a kernel where `clone3` exists.
+
+**Operational consequence**: Packages whose `build()` invokes `lxc-start` (currently `saphir-container-eset`, issue #173) **cannot be built in Docker Desktop on macOS**. They require a real Linux host/VM with a standard kernel — as the `saphir-container-eset` APKBUILD header already warns ("must be built on a regular virtual machine"). The production Safecor appliance is unaffected (standard kernel, LXC works there).
+
+**Contradiction (RESOLVED 2026-12-14, coordinator — kept for provenance)**: The originally flagged conflict — `building.md` §2.3 presenting the privileged Docker container as the supported build path while this investigation shows LXC cannot start there — never actually coexisted in a committed document: §2.3 does not exist in HEAD; it is part of the uncommitted working-tree diff of the in-progress #173 workstream. The working-tree §2.3 already leads with the validated constraint warning (clone3 ENOSYS; build on a regular Linux VM; cross-references this section). Coordinator additionally fixed the evidence line (deleted `lxc-start-docker/` workspace no longer cited) and the §4.4 anchor within that uncommitted text. Commit pending with #173.
+
+**Diagnostic procedure** (reusable when `strace` cannot decode syscalls on emulated architectures): use direct C `syscall()` bisection with positive/negative controls to detect absent syscalls, then probe the syscall table around the gap to characterize trimmed kernels. Probe sources (`clone3test.c`, `clone3ctl.c`, `sysprobe.c`, `mechtest.c`) were part of the `lxc-start-docker` investigation workspace, since deleted; the diagnostic method itself is preserved in this section.
+
+---
+
+## Chroot Cannot Run the ESET Engine (sysinfod EINVAL Crash Loop)
+
+**Verified**: 2026-12-13/14 (EXP-CHROOT-01 on the real ESET DomU appliance; strace + diagnostic captures)
+
+**Reusable fact**: Running the ESET engine (`odscan` + `startd` daemon set) via `chroot` onto the container rootfs on the DomU — instead of an LXC container — fails. `odscan --version` succeeds (glibc encapsulation works; the container's only role is glibc-on-Alpine/MUSL), but actual scans fail immediately ("Cannot connect to Confd" without daemons) or hang silently (killed by SIGTERM after a 90 s timeout, zero output) even with `startd` running. The hang reproduces on a local target, ruling out sshfs/mount issues.
+
+**Root cause (verified)**: `sysinfod` enters a silent crash loop — respawned by `startd` roughly every minute, each instance logs only "Daemon sysinfod starting" then dies with a C++ `std::system_error` exception: EINVAL ("Invalid argument"). The exact failing syscall producing EINVAL was **not identified**.
+
+**Hang mechanism (strongly supported, NOT nominatively proven)**: `odfeeder` blocks forever in `epoll_wait` and never opens the scan target, so `odscan` hangs silently. The blocking behavior is consistent with clients connecting to `sysinfod.sock` receiving connections that die without answering; the `odfeeder`↔`sysinfod` dependency was **not proven** by nominal instrumentation.
+
+**Refuted hypotheses**: missing `eset-eea-*` users (all present in the rootfs — an earlier "missing users" finding was a capture artifact); sshfs/target-specific; D-Bus dependency; odfeeder silent death; execd dispatch stall.
+
+**Decision**: the chroot approach is **abandoned** (user, 2026-12-14); **LXC remains the chosen approach** for the ESET container. The investigation workspace `.opencode/investigations/chroot-odscan-runtime/` was deleted after this lesson was recorded. Distinct from — and unaffected by this abandonment — is the **build chroot** `setup/chroot/chroot-build.sh` (Alpine minirootfs used to build APKs); see `docs/development/building.md`. The separate LXC build constraint (#173) is tracked in `unresolved.md` and above.
