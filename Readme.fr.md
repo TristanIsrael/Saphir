@@ -50,6 +50,7 @@ La station blanche gère les cas d’utilisation suivants :
 | v3.21 | ![Fonctionnel](https://img.shields.io/badge/Fonctionnel-109900) |
 | v3.22 | ![Non testé](https://img.shields.io/badge/Non%20testé-ffa500) |
 | v3.23 | ![Non testé](https://img.shields.io/badge/Non%20testé-ffa500) |
+| v3.24 | ![Fonctionnel](https://img.shields.io/badge/Fonctionnel-109900) |
 
 ## Licence du produit
 

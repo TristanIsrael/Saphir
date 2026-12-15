@@ -56,6 +56,7 @@ The sheep-dip handles the following use cases:
 | v3.21 | ![Working](https://img.shields.io/badge/Working-109900) |
 | v3.22 | ![Not tested](https://img.shields.io/badge/Not%20tested-ffa500) |
 | v3.23 | ![Not tested](https://img.shields.io/badge/Not%20tested-ffa500) |
+| v3.24 | ![Working](https://img.shields.io/badge/Working-109900) |
 
 ## 📚 Documentation
 
