@@ -36,6 +36,13 @@ from tests.test_workflow_nominal import StateTracker
 
 NB_FILES = 3
 SCAN_DELAY = 2.0
+# Slack granted to an AV response after the scan delay (MQTT round-trip and
+# result processing).  A file is only considered "analyzed before the pause"
+# when last request + SCAN_DELAY + RESPONSE_MARGIN is strictly before the
+# pause: files still in flight at pause time have their (stale) responses
+# discarded by the analysis generation guard and are legitimately
+# re-analyzed on resume.
+RESPONSE_MARGIN = 0.5
 
 
 class CmdStateTracker(StateTracker):
@@ -206,9 +213,10 @@ def test_pause_resume_does_not_reanalyze_completed_files(pause_env):
         f"Analysis never started.\nStates: {tracker.states}"
     )
 
-    # Wait until at least one file has been processed by *both* AVs
-    # (meaning the file is close to completing).  We need at least one
-    # file in a final state at pause time so the resume does NOT reset it.
+    # Wait until at least one file has been requested by *both* AVs
+    # (meaning the analysis is really under way).  The F3 check below
+    # verifies, from the request timestamps, that the files whose scans
+    # completed before the pause are not re-analyzed after the resume.
     deadline = time.time() + 30
     while time.time() < deadline:
         all_entries = _read_request_logs(av1_log, av2_log)
@@ -246,13 +254,29 @@ def test_pause_resume_does_not_reanalyze_completed_files(pause_env):
         f"Lines: {tracker.lines}"
     )
 
-    # F3: the files already analyzed before the pause are NOT re-analyzed
+    # F3: the files already analyzed before the pause are NOT re-analyzed.
+    #
+    # A file counts as "analyzed before the pause" only when its last AV
+    # request left enough time for both scans to complete and their results
+    # to be processed (SCAN_DELAY + RESPONSE_MARGIN before t_pause).  Files
+    # still in flight at pause time have their stale responses discarded by
+    # the generation guard and are re-analyzed on resume: re-requesting them
+    # is expected and must not be reported as an F3 violation.
     all_entries = _read_request_logs(av1_log, av2_log)
-    analyzed_before = set()
+    last_request: dict[str, float] = {}
     for log_time, _component, filepath, _disk in all_entries:
         name = os.path.basename(filepath)
-        if log_time < t_pause:
-            analyzed_before.add(name)
+        last_request[name] = max(last_request.get(name, 0.0), log_time)
+
+    analyzed_before = {
+        name
+        for name, last_req in last_request.items()
+        if last_req + SCAN_DELAY + RESPONSE_MARGIN < t_pause
+    }
+    assert analyzed_before, (
+        "No file completed before the pause — the F3 scenario is not "
+        f"exercised.\nLast requests: {last_request}, t_pause={t_pause:.1f}"
+    )
 
     # No file that was analyzed before the pause should have been
     # re-analyzed after the resume

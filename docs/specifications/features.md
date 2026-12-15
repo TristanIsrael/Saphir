@@ -91,8 +91,20 @@
 
 **Parallelism** (objective: maximize resource utilization):
 
-- Multiple **files** are analyzed in parallel (parallelism cap, tied to the number of CPU cores).
+- Multiple **files** are analyzed in parallel, within the bounds of the **analysis window** (below).
 - For a given file, all **antivirus engines** analyze in parallel.
+
+**Analysis window (flow control)** — semantics restored as a follow-up to #167; implementation tracked by issue #175:
+
+- The analysis runs as a **bounded window**: at most `size_limit` files are **in flight** at any time.
+- **Window accounting**: a file is in flight from the moment its fingerprint request is issued until its analysis is finalized (`Clean` / `Infected` / `Error`) or its fingerprint fails. A fingerprinted-but-not-yet-sent file still occupies its slot.
+- **Per-file pipeline**: a file enters the window only when a slot is free → fingerprint acquisition (`get_file_fingerprint`) → on success, publish `saphir/analysis/request {disk, filepath, fingerprint}` → analysis → finalization frees the slot.
+- **Selection order**: candidate files are selected in **alphabetical order of file path** (deterministic ordering; no round-robin across source disks). Non-archive files are admitted first. An archive is admitted **only when no other file is in flight**, and is processed **one at a time** (a single slot). Archive **mounting** has been removed (ADR 0018): archives are regular files read to the repository and scanned in place, so archive entries do enter the file list and are analyzed — this rule deprioritizes them rather than excluding them.
+- **Hold**: while the analysis is held (source disconnected, scenario 8.8 / D3), no file is admitted into the window.
+- **Hard invariant**: the number of in-flight files **never exceeds `size_limit`**, regardless of queue size or start-up behaviour.
+- **Value of `size_limit`**: fixed at **8** for now, matching the effective value of the legacy v1 behaviour; environment-based sizing (CPU cores, I/O profile) is deferred to backlog #16.
+
+> **Status note**: the current implementation enqueues every fingerprint-pending file at once (burst) and relies on the AV domains' backpressure. The window above is the semantics being restored; implementation is tracked by issue #175.
 
 **Consensus**:
 

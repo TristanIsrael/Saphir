@@ -123,7 +123,7 @@ Key properties:
 - **2.1** `analysis_controller.py`:
   - Remove: staging loop (`__do_copy_files_into_repository`, `__get_repository_free_slots`), `NEW_FILE`/`DELETED_FILE` handlers, the three `delete_file` calls, repository capacity/size properties, `FileAvailableInRepository`.
   - New flow per selected file: `Api().get_file_fingerprint(filepath, disk)` → on success: record fingerprint, **emit `systemUsed` (D4)**, publish `saphir/analysis/request {disk, filepath, fingerprint}`; on read failure: file → `FileAnalysisError`, chain continues (message logged).
-  - Keep a parallelism cap (rename repository capacity → analysis capacity, same behaviour) so N sshfs reads/scans stay bounded.
+  - ~~Keep a parallelism cap (rename repository capacity → analysis capacity, same behaviour) so N sshfs reads/scans stay bounded.~~ **Not implemented (deviation)**: Phase 2 shipped burst enqueue instead. The bounded-window semantics (`size_limit` fixed at 8, archives last, per-file fingerprint→request pipeline) are specified in [`../specifications/features.md`](../specifications/features.md) F3 "Analysis window"; implementation tracked as a follow-up to #167 (issue #175; sizing: #16).
   - **File identity `(disk, filepath)`**: key `__files`, `FileQueue`, `QueueListModel`, transfer and report details by the composite identity (display `<disk><filepath>`); this also hardens multi-source mode against path collisions.
   - Scenario 8.8 (D3): hold + auto-resume on same-disk reconnection; AV errors for held files ignored while held; re-fingerprint + re-request on resume; different disk → `SystemMustBeReset`.
   - AV response handling: match on `(disk, filepath)`; terminal-guard unchanged.
@@ -174,7 +174,7 @@ Key properties:
 
 - **6.1** Appliance/emulator run: boot, component states, `safecor_direct_mount` READY, full cycle (select → analyse → copy → report → reset), scenarios 8.6/8.8 (D3)/8.9/**8.11**, viewer switch, language.
   - **8.11 — direct-mount self-heal window**: after a domain (re)start event (a business AV domain self-restart via `restart_domain`, or a `sys-usb` restart), the direct-mount data path must self-heal without manual intervention — server side: the SFTP channel supervisor reconciles the dead channels against the live domid map (Safecor ADR 0006); client side: the `DirectMountManager` channel-identity monitor kills the stale `sshfs` sessions and the watchdog remounts them on the recreated channel. Validation: after the event (a `reset()` once the `restart_domain` divergence is fixed, or any other domain (re)start), a fresh full scan on the same media succeeds and `safecor_direct_mount` is back to READY.
-- **6.2** Performance: sshfs read throughput vs 9p (ClamAV direct, ESET in the container); validate the parallelism cap; adjust if needed.
+- **6.2** Performance: sshfs read throughput vs 9p (ClamAV direct, ESET in the container); validate the bounded analysis window (F3 "Analysis window"); adjust `size_limit` if needed.
 - **6.3** Security docs: `security/security-model.md` — NFR-1 re-anchored chain + the accepted trade-off (AV/viewer see the whole USB tree read-only; `sys-usb` sandbox remains the arbiter; repository disabled).
 - **6.4** `project-status.md` + `validation-tests-direct-mount.md` updated; plan marked complete and moved to `docs/archive/plans/`.
 - **Acceptance**: validation report appended; no open blocker from 6.1/6.2.
@@ -194,7 +194,7 @@ Key properties:
 | Risk | Severity | Mitigation |
 |---|---|---|
 | LXC bind evaluated at container start; if `/media/usb` not mounted yet the `optional` bind is silently skipped | High (boot) | Phase 4.2 bounded wait before `lxc-start`; fail loudly if the mount never comes up |
-| sshfs performance (option `max_read=131072`) on deep scans | Medium | Phase 6.2 benchmark; keep the parallelism cap; ESET reads the same file via the bind (no extra copy) |
+| sshfs performance (option `max_read=131072`) on deep scans | Medium | Phase 6.2 benchmark; keep the bounded analysis window (F3 "Analysis window", #175); ESET reads the same file via the bind (no extra copy) |
 | NFR-1 TOCTOU (fingerprint computed by `sys-usb`, file read later by the AV) | Medium | AV-side verification kept (mismatch → `fingerprint_error`); residual window documented in the security model |
 | File-identity collision across source disks | High (correctness) | `(disk, filepath)` composite keying in the GUI (Phase 2.1) |
 | Workflow test re-baseline (staging-encoded tests) | Medium | Phase 2.4 targeted rewrites; characterization list re-audited |

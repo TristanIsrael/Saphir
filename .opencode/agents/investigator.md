@@ -112,6 +112,135 @@ permissions:
   - action: shell
     resource: "git rev-parse*"
     effect: allow
+  - action: shell
+    resource: "git branch*"
+    effect: allow
+  - action: shell
+    resource: "git tag*"
+    effect: allow
+  - action: shell
+    resource: "git remote -v"
+    effect: allow
+  - action: shell
+    resource: "git ls-files*"
+    effect: allow
+  - action: shell
+    resource: "git config --get*"
+    effect: allow
+  - action: shell
+    resource: "git stash list*"
+    effect: allow
+
+  # --- Shell: navigation and environment introspection ---
+  - action: shell
+    resource: "cd *"
+    effect: allow
+  - action: shell
+    resource: "pwd*"
+    effect: allow
+  - action: shell
+    resource: "env"
+    effect: allow
+  - action: shell
+    resource: "printenv*"
+    effect: allow
+  - action: shell
+    resource: "type *"
+    effect: allow
+  - action: shell
+    resource: "whereis *"
+    effect: allow
+  - action: shell
+    resource: "locate *"
+    effect: allow
+  - action: shell
+    resource: "echo *"
+    effect: allow
+
+  # --- Shell: text processing (read-only pipelines) ---
+  - action: shell
+    resource: "awk *"
+    effect: allow
+  - action: shell
+    resource: "sort *"
+    effect: allow
+  - action: shell
+    resource: "uniq *"
+    effect: allow
+  - action: shell
+    resource: "cut *"
+    effect: allow
+  - action: shell
+    resource: "tr *"
+    effect: allow
+  - action: shell
+    resource: "sed -n*"
+    effect: allow
+  - action: shell
+    resource: "column *"
+    effect: allow
+  - action: shell
+    resource: "diff *"
+    effect: allow
+  - action: shell
+    resource: "md5*"
+    effect: allow
+  - action: shell
+    resource: "shasum*"
+    effect: allow
+  - action: shell
+    resource: "sha256sum*"
+    effect: allow
+  - action: shell
+    resource: "xxd *"
+    effect: allow
+  - action: shell
+    resource: "od *"
+    effect: allow
+  - action: shell
+    resource: "base64*"
+    effect: allow
+  - action: shell
+    resource: "b2sum*"
+    effect: allow
+
+  # --- Shell: Python read-only diagnostics (accepted trade-off: python can
+  # --- bypass shell read-only guards; investigation methodology still applies) ---
+  - action: shell
+    resource: "python3 *"
+    effect: allow
+  - action: shell
+    resource: "python3 -c *"
+    effect: allow
+  - action: shell
+    resource: "python *"
+    effect: allow
+
+  # --- Shell: package introspection (read-only only; install stays denied) ---
+  - action: shell
+    resource: "pip list*"
+    effect: allow
+  - action: shell
+    resource: "pip show*"
+    effect: allow
+  - action: shell
+    resource: "pip freeze*"
+    effect: allow
+  - action: shell
+    resource: "pip3 list*"
+    effect: allow
+  - action: shell
+    resource: "pip3 show*"
+    effect: allow
+  - action: shell
+    resource: "pip3 freeze*"
+    effect: allow
+  - action: shell
+    resource: "apk info*"
+    effect: allow
+  - action: shell
+    resource: "apk search*"
+    effect: allow
 
   # --- Guards: destructive or state-changing commands never auto-run
   # --- (last matching rule wins, so guards stay after the allows) ---

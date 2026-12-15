@@ -57,3 +57,7 @@ The system becomes **dirty** (`systemUsed = true`) when the **fingerprint of a f
 
 - This ADR is implemented in phases: 0 (documentation), 1 (libsaphir AV controllers), 2 (GUI analysis flow), 3 (Viewer), 4 (ESET container).
 - See [`../plans/migration-safecor-v2.md`](../plans/migration-safecor-v2.md) for the full migration plan and progress tracking.
+
+## Amendments
+
+- **2026-12-14 — parallelism cap not implemented**: the "bounded queue" consequence above was not carried into Phase 2; the shipped flow enqueues all fingerprint-pending files at once (burst). The bounded-window semantics (`size_limit` fixed at 8, archives last, per-file fingerprint→request pipeline) are specified in [`../../specifications/features.md`](../../specifications/features.md) F3 "Analysis window"; implementation is tracked as a follow-up to #167 (issue #175).

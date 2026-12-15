@@ -21,7 +21,7 @@ classifiers = [
 packages = ["src/gui"]
 
 [tool.hatch.version]
-path = "src/Saphir/__init__.py"
+path = "src/Saphir/Saphir/__init__.py"
 
 [project.urls]
 Homepage = "https://github.com/pypa/sampleproject"

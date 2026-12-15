@@ -20,8 +20,9 @@ from safecor import (
     NotificationFactory,
     Topics,
 )
+from Saphir.analysis_controller import SIZE_LIMIT
 
-from Saphir import AnalysisController, AnalysisMode, AnalysisState
+from Saphir import AnalysisController, AnalysisHelper, AnalysisMode, AnalysisState
 
 # ---------------------------------------------------------------------------
 # Test data
@@ -100,6 +101,18 @@ def _make_file(name: str, size: int, disk: str = DISK_LABEL) -> dict:
     }
 
 
+def _make_many_files(count: int) -> list[dict]:
+    """Build a list of ``count`` distinct single-file entries.
+
+    File names are zero-padded (``file_00.txt`` ...) so that the
+    alphabetical selection order matches the insertion order.
+    """
+    return [
+        {"type": "file", "path": "/", "name": f"file_{i:02d}.txt", "size": 100}
+        for i in range(count)
+    ]
+
+
 # ---------------------------------------------------------------------------
 # Test class
 # ---------------------------------------------------------------------------
@@ -126,6 +139,17 @@ class TestAnalysisController(unittest.TestCase):
             Api().stop()
         except Exception:  # noqa: BLE001,S110
             pass
+
+        # The Api singleton keeps class-level callback/subscription
+        # registries that are never cleared by stop(): controllers created
+        # by previous tests would otherwise stay alive and react to this
+        # test's messages.  Reset the registries so each test starts from
+        # a clean slate.
+        api = Api()
+        api._Api__message_callbacks.clear()
+        api._Api__ready_callbacks.clear()
+        api._Api__subscription_callbacks.clear()
+        api._Api__subscriptions.clear()
 
         self._mqtt_client = MqttFactory.create_mqtt_network_dev(__class__.__name__)
         Api().add_message_callback(self._on_message)
@@ -667,6 +691,36 @@ class TestAnalysisController(unittest.TestCase):
         # No update should have been emitted.
         self.assertEqual(spy.count(), 0)
 
+    def test_duplicate_fingerprint_response_requests_analysis_once(self) -> None:
+        """A duplicate fingerprint response within the same run must not
+        re-publish the analysis request.
+
+        The file is still awaiting the AV consensus (``FileAnalysing``), so
+        the status guard alone does not catch the duplicate: the
+        request-issued marker (``analysis_requested``) does.
+        """
+        self._analysis_controller = self._create_controller()
+        self._populate_files(FILES_LIST)
+
+        self._analysis_controller.start_analysis()
+        time.sleep(0.5)
+
+        # First fingerprint response: the analysis request is published
+        # exactly once.
+        self._simulate_fingerprint_response("/.DS_Store")
+        deadline = time.time() + 3
+        while not self._analysis_requests_for("/.DS_Store") and (
+            time.time() < deadline
+        ):
+            time.sleep(0.1)
+        self.assertEqual(len(self._analysis_requests_for("/.DS_Store")), 1)
+
+        # Duplicate fingerprint response (same file, same run): the
+        # analysis request was already issued → ignored, still one request.
+        self._simulate_fingerprint_response("/.DS_Store")
+        time.sleep(0.5)
+        self.assertEqual(len(self._analysis_requests_for("/.DS_Store")), 1)
+
     def test_multi_source_disk_disconnection_holds_analysis(self) -> None:
         """Disconnection of any source disk should hold the analysis."""
         self._files_queue = {}
@@ -819,3 +873,567 @@ class TestAnalysisController(unittest.TestCase):
         file = self._files_queue["/.DS_Store"]
         self.assertEqual(file.get("status"), FileStatus.FileAnalysing)
         self.assertEqual(file.get("results"), {})
+
+    # ------------------------------------------------------------------ #
+    # Analysis window (bounded in-flight pipeline, SIZE_LIMIT)
+    # ------------------------------------------------------------------ #
+
+    def _locked_filepaths(self) -> set[str]:
+        """Return the filepaths currently locked (in the analysis window)."""
+        return {
+            f.get("filepath", "")
+            for f in self._files_queue.values()
+            if f.get("locked", False)
+        }
+
+    def _fingerprint_requests(self) -> set[str]:
+        """Return the filepaths for which a fingerprint was requested."""
+        return {
+            m["payload"].get("filepath")
+            for m in self._messages_recv
+            if m["topic"] == f"{Topics.FILE_FINGERPRINT}/request"
+        }
+
+    def _analysis_requests_for(self, filepath: str) -> list[dict]:
+        """Return the analysis-request messages published for a filepath."""
+        return [
+            m
+            for m in self._messages_recv
+            if m["topic"] == f"{TOPIC_ANALYSIS}/request"
+            and m["payload"].get("filepath") == filepath
+        ]
+
+    def test_get_free_slots(self) -> None:
+        """``__get_free_slots`` returns SIZE_LIMIT minus the locked files.
+
+        Equivalent of the removed v1 ``test_repository_free_slots``,
+        retargeted to the analysis-window counter derived from
+        ``AnalysisHelper.get_repository_size``.
+        """
+        self._analysis_controller = self._create_controller()
+        get_free_slots = self._analysis_controller._AnalysisController__get_free_slots
+
+        # Empty window: all slots are free.
+        self.assertEqual(get_free_slots(), SIZE_LIMIT)
+
+        # Each locked (in-flight) file takes one slot.
+        for i in range(3):
+            fp = f"/file_{i}.txt"
+            self._files_queue[fp] = _make_file(fp, 100)
+            self._files_queue[fp]["locked"] = True
+        self.assertEqual(get_free_slots(), SIZE_LIMIT - 3)
+
+        # A fully occupied window has no free slot.
+        for i in range(3, SIZE_LIMIT):
+            fp = f"/file_{i}.txt"
+            self._files_queue[fp] = _make_file(fp, 100)
+            self._files_queue[fp]["locked"] = True
+        self.assertEqual(get_free_slots(), 0)
+
+    def test_window_invariant_never_exceeds_size_limit(self) -> None:
+        """start_analysis keeps at most SIZE_LIMIT files in flight."""
+        self._analysis_controller = self._create_controller()
+        self._populate_files(_make_many_files(SIZE_LIMIT + 4))
+
+        self._analysis_controller.start_analysis()
+
+        # The window is filled synchronously: exactly SIZE_LIMIT files are
+        # locked, the remaining ones wait for a slot to be released.
+        self.assertEqual(len(self._locked_filepaths()), SIZE_LIMIT)
+
+        # Only the first SIZE_LIMIT files (alphabetical) are fingerprinted.
+        deadline = time.time() + 3
+        while len(self._fingerprint_requests()) < SIZE_LIMIT and time.time() < deadline:
+            time.sleep(0.1)
+        requested = self._fingerprint_requests()
+        self.assertEqual(len(requested), SIZE_LIMIT)
+        for i in range(SIZE_LIMIT):
+            self.assertIn(f"/file_{i:02d}.txt", requested)
+        self.assertNotIn(f"/file_{SIZE_LIMIT:02d}.txt", requested)
+
+    def test_window_refill_matrix(self) -> None:
+        """Releasing in-flight files refills the window (parameterized).
+
+        For each pending-file count, releasing *r* slots admits *r* new
+        candidates while candidates remain, and the window never exceeds
+        ``SIZE_LIMIT``.
+        """
+        self._analysis_controller = self._create_controller()
+        cases = (
+            (1, 1),
+            (5, 2),
+            (SIZE_LIMIT, 3),
+            (SIZE_LIMIT + 4, 5),
+        )
+        for n_pending, n_releases in cases:
+            with self.subTest(n_pending=n_pending, n_releases=n_releases):
+                self._files_queue.clear()
+                self._populate_files(_make_many_files(n_pending))
+
+                self._analysis_controller.start_analysis()
+                self.assertEqual(
+                    len(self._locked_filepaths()), min(n_pending, SIZE_LIMIT)
+                )
+
+                for released in range(1, n_releases + 1):
+                    locked = sorted(self._locked_filepaths())
+                    if not locked:
+                        break
+                    # Release the first in-flight file (window slot freed).
+                    self._analysis_controller._AnalysisController__release_slot(
+                        locked[0], DISK_LABEL
+                    )
+                    # The freed slot admits the next candidate: the window
+                    # stays full while candidates remain.
+                    expected = min(n_pending - released, SIZE_LIMIT)
+                    self.assertEqual(len(self._locked_filepaths()), expected)
+
+    def test_stop_during_fingerprint_ignores_stale_response(self) -> None:
+        """stop_analysis releases all slots; a late fingerprint response
+        of the stopped run is ignored (generation guard)."""
+        self._analysis_controller = self._create_controller()
+        self._populate_files(FILES_LIST)
+
+        self._analysis_controller.start_analysis()
+        time.sleep(0.5)
+
+        # Both files are in flight, fingerprints still outstanding.
+        for fp in self._files_queue:
+            self.assertTrue(self._files_queue[fp].get("locked", False))
+
+        # Stop the analysis while the fingerprints are pending.
+        self._analysis_controller.stop_analysis()
+        self.assertEqual(
+            self._analysis_controller.get_analysis_state(),
+            AnalysisState.AnalysisStopped,
+        )
+        for fp in self._files_queue:
+            self.assertFalse(self._files_queue[fp].get("locked", False))
+
+        # A late fingerprint response belonging to the stopped run must be
+        # ignored: no fingerprint recorded, no analysis requested.
+        self._simulate_fingerprint_response("/.DS_Store")
+        time.sleep(0.3)
+
+        file = self._files_queue["/.DS_Store"]
+        self.assertFalse(file.get("locked", False))
+        self.assertNotIn("fingerprint", file)
+        analysis_requests = [
+            m
+            for m in self._messages_recv
+            if m["topic"] == f"{TOPIC_ANALYSIS}/request"
+            and m["payload"].get("filepath") == "/.DS_Store"
+        ]
+        self.assertEqual(len(analysis_requests), 0)
+
+    def test_restart_after_stop_refills_window(self) -> None:
+        """A new run after stop resets interrupted files and refills the
+        window to SIZE_LIMIT."""
+        self._analysis_controller = self._create_controller()
+        self._populate_files(_make_many_files(SIZE_LIMIT + 2))
+
+        self._analysis_controller.start_analysis()
+        self.assertEqual(len(self._locked_filepaths()), SIZE_LIMIT)
+
+        # Stop: every slot is released.
+        self._analysis_controller.stop_analysis()
+        self.assertEqual(len(self._locked_filepaths()), 0)
+
+        # Restart: the interrupted (FileAnalysing) files are reset and the
+        # window is refilled from scratch.
+        self._analysis_controller.start_analysis()
+        self.assertEqual(
+            self._locked_filepaths(),
+            {f"/file_{i:02d}.txt" for i in range(SIZE_LIMIT)},
+        )
+
+    def test_auto_resume_refills_window_on_reconnect(self) -> None:
+        """D3: the same-disk reconnect auto-resume refills the window."""
+        self._analysis_controller = self._create_controller()
+        self._populate_files(_make_many_files(SIZE_LIMIT + 2))
+
+        self._analysis_controller.start_analysis()
+        self.assertEqual(len(self._locked_filepaths()), SIZE_LIMIT)
+
+        # Disconnect the source -> hold.
+        self._mqtt_client.publish(
+            Topics.DISK_STATE,
+            NotificationFactory.create_notification_disk_state(
+                DISK_LABEL, DiskState.DISCONNECTED
+            ),
+        )
+        deadline = time.time() + 2
+        while not self._analysis_controller.is_source_held() and time.time() < deadline:
+            time.sleep(0.1)
+        self.assertTrue(self._analysis_controller.is_source_held())
+
+        # Reconnect the same disk -> auto-resume resets the in-flight
+        # files and refills the window.
+        self._mqtt_client.publish(
+            Topics.DISK_STATE,
+            NotificationFactory.create_notification_disk_state(
+                DISK_LABEL, DiskState.CONNECTED
+            ),
+        )
+        deadline = time.time() + 2
+        while self._analysis_controller.is_source_held() and time.time() < deadline:
+            time.sleep(0.1)
+        self.assertFalse(self._analysis_controller.is_source_held())
+
+        expected = {f"/file_{i:02d}.txt" for i in range(SIZE_LIMIT)}
+        deadline = time.time() + 3
+        while self._locked_filepaths() != expected and time.time() < deadline:
+            time.sleep(0.1)
+        self.assertEqual(self._locked_filepaths(), expected)
+
+    def test_get_next_group_of_files_order(self) -> None:
+        """Selection order: alphabetical, non-archives first, and a single
+        archive only when the window would otherwise stay empty."""
+        self._analysis_controller = self._create_controller()
+        select = self._analysis_controller._AnalysisController__get_next_group_of_files
+
+        names = (
+            "/zeta.txt",
+            "/alpha.txt",
+            "/mid.txt",
+            "/zz_archive.zip",
+            "/aa_bundle.tar.gz",
+        )
+        for name in names:
+            self._files_queue[name] = _make_file(name, 100)
+
+        # Non-archives first, in alphabetical order; archives are excluded
+        # while the window has non-archive candidates.
+        group = select(SIZE_LIMIT)
+        self.assertEqual(
+            [f["filepath"] for f in group],
+            ["/alpha.txt", "/mid.txt", "/zeta.txt"],
+        )
+
+        # The group never exceeds the requested size limit.
+        self._files_queue.clear()
+        self._populate_files(_make_many_files(SIZE_LIMIT + 3))
+        group = select(3)
+        self.assertEqual(
+            [f["filepath"] for f in group],
+            ["/file_00.txt", "/file_01.txt", "/file_02.txt"],
+        )
+
+        # Only archives available: a single archive is admitted.
+        self._files_queue.clear()
+        for name in ("/zz_archive.zip", "/aa_bundle.tar.gz"):
+            self._files_queue[name] = _make_file(name, 100)
+        group = select(SIZE_LIMIT)
+        self.assertEqual([f["filepath"] for f in group], ["/aa_bundle.tar.gz"])
+
+        # Archives are also excluded while files are in flight (locked),
+        # even when no other candidate is pending.
+        self._files_queue.clear()
+        for name in ("/locked.txt", "/zz_archive.zip"):
+            self._files_queue[name] = _make_file(name, 100)
+        self._files_queue["/locked.txt"]["locked"] = True
+        self._files_queue["/locked.txt"]["status"] = FileStatus.FileAnalysing
+        group = select(SIZE_LIMIT)
+        self.assertEqual(group, [])
+
+    def test_archive_admitted_only_when_window_empty(self) -> None:
+        """End-to-end: an archive is fingerprinted only when no file is
+        in flight anymore."""
+        self._analysis_controller = self._create_controller()
+        self._populate_files(
+            [
+                {"type": "file", "path": "/", "name": "a.txt", "size": 100},
+                {"type": "file", "path": "/", "name": "b.txt", "size": 100},
+                {"type": "file", "path": "/", "name": "package.zip", "size": 200},
+            ]
+        )
+
+        self._analysis_controller.start_analysis()
+        time.sleep(0.5)
+
+        # The two single files are in flight; the archive waits.
+        self.assertEqual(self._fingerprint_requests(), {"/a.txt", "/b.txt"})
+
+        # Complete a.txt (consensus of both AVs): the window is still not
+        # empty (b.txt in flight), so the archive is still not admitted.
+        self._simulate_fingerprint_response("/a.txt")
+        time.sleep(0.3)
+        self._simulate_av_response("av1", "/a.txt", True, "Clean")
+        time.sleep(0.2)
+        self._simulate_av_response("av2", "/a.txt", True, "Clean")
+        time.sleep(0.3)
+
+        self.assertEqual(
+            self._files_queue["/a.txt"].get("status"), FileStatus.FileClean
+        )
+        self.assertNotIn("/package.zip", self._fingerprint_requests())
+
+        # Complete b.txt: the window is empty, the archive is admitted.
+        self._simulate_fingerprint_response("/b.txt")
+        time.sleep(0.3)
+        self._simulate_av_response("av1", "/b.txt", True, "Clean")
+        time.sleep(0.2)
+        self._simulate_av_response("av2", "/b.txt", True, "Clean")
+
+        deadline = time.time() + 3
+        while "/package.zip" not in self._fingerprint_requests() and (
+            time.time() < deadline
+        ):
+            time.sleep(0.1)
+        self.assertIn("/package.zip", self._fingerprint_requests())
+
+    def test_fingerprint_failure_releases_slot_and_refills(self) -> None:
+        """An empty fingerprint declares the file in error and the freed
+        slot admits the next candidate (the pipeline keeps going)."""
+        self._analysis_controller = self._create_controller()
+        self._populate_files(_make_many_files(SIZE_LIMIT + 3))
+
+        spy_system_used = QSignalSpy(self._analysis_controller.systemUsed)
+        self._analysis_controller.start_analysis()
+        time.sleep(0.5)
+
+        self.assertEqual(
+            self._locked_filepaths(),
+            {f"/file_{i:02d}.txt" for i in range(SIZE_LIMIT)},
+        )
+
+        # The first fingerprint fails: the file is declared in error and
+        # the freed slot is refilled with the next candidate.
+        self._simulate_empty_fingerprint("/file_00.txt")
+        deadline = time.time() + 3
+        while (
+            self._files_queue["/file_00.txt"].get("status")
+            != FileStatus.FileAnalysisError
+            or "/file_08.txt" not in self._locked_filepaths()
+        ) and time.time() < deadline:
+            time.sleep(0.1)
+
+        file = self._files_queue["/file_00.txt"]
+        self.assertEqual(file.get("status"), FileStatus.FileAnalysisError)
+        self.assertEqual(file.get("progress"), 100)
+        self.assertFalse(file.get("locked", False))
+        self.assertEqual(self._analysis_controller.get_infected_files_count(), 1)
+
+        # The window is still full: file_08 took the freed slot.
+        locked = self._locked_filepaths()
+        self.assertEqual(len(locked), SIZE_LIMIT)
+        self.assertIn("/file_08.txt", locked)
+        self.assertNotIn("/file_00.txt", locked)
+
+        # A second failure refills again.
+        self._simulate_empty_fingerprint("/file_01.txt")
+        deadline = time.time() + 3
+        while (
+            self._files_queue["/file_01.txt"].get("status")
+            != FileStatus.FileAnalysisError
+            or "/file_09.txt" not in self._locked_filepaths()
+        ) and time.time() < deadline:
+            time.sleep(0.1)
+        locked = self._locked_filepaths()
+        self.assertEqual(len(locked), SIZE_LIMIT)
+        self.assertIn("/file_09.txt", locked)
+        self.assertEqual(self._analysis_controller.get_infected_files_count(), 2)
+
+        # D4: a failed fingerprint never read the file, so the system
+        # stays clean (no systemUsed emission).
+        self.assertEqual(spy_system_used.count(), 0)
+
+    def test_reset_unlocks_in_flight_files(self) -> None:
+        """reset() releases every in-flight file slot and a subsequent
+        start_analysis rebuilds the full window.
+
+        ``reset`` must not rely on its caller clearing the file queue
+        first: like ``stop_analysis``, it unlocks all files so the
+        repository size goes back to zero.
+        """
+        self._analysis_controller = self._create_controller()
+        self._populate_files(_make_many_files(SIZE_LIMIT + 2))
+
+        self._analysis_controller.start_analysis()
+        self.assertEqual(len(self._locked_filepaths()), SIZE_LIMIT)
+
+        # reset() releases the slots held by the in-flight files.
+        self._analysis_controller.reset()
+        self.assertEqual(len(self._locked_filepaths()), 0)
+        self.assertEqual(AnalysisHelper.get_repository_size(self._files_queue), 0)
+        for file in self._files_queue.values():
+            self.assertFalse(file.get("locked", False))
+
+        # A subsequent start_analysis rebuilds the full window.
+        self._analysis_controller.start_analysis()
+        self.assertEqual(
+            self._locked_filepaths(),
+            {f"/file_{i:02d}.txt" for i in range(SIZE_LIMIT)},
+        )
+
+    def test_analysis_error_releases_slot_and_refills(self) -> None:
+        """The analysis-error path (``__handle_error``) frees exactly one
+        window slot and triggers the next fingerprint request.
+
+        Direct test of the ``TOPIC_ANALYSIS/error`` release site, in the
+        style of the fingerprint-failure test.
+        """
+        self._analysis_controller = self._create_controller()
+        self._populate_files(_make_many_files(SIZE_LIMIT + 3))
+
+        self._analysis_controller.start_analysis()
+        time.sleep(0.5)
+
+        self.assertEqual(
+            self._locked_filepaths(),
+            {f"/file_{i:02d}.txt" for i in range(SIZE_LIMIT)},
+        )
+
+        # Publish an analysis error for the first in-flight file.
+        self._mqtt_client.publish(
+            f"{TOPIC_ANALYSIS}/error",
+            {
+                "disk": DISK_LABEL,
+                "filepath": "/file_00.txt",
+                "error": "Internal error",
+            },
+        )
+        deadline = time.time() + 3
+        while (
+            self._files_queue["/file_00.txt"].get("status")
+            != FileStatus.FileAnalysisError
+            or "/file_08.txt" not in self._locked_filepaths()
+        ) and time.time() < deadline:
+            time.sleep(0.1)
+
+        file = self._files_queue["/file_00.txt"]
+        self.assertEqual(file.get("status"), FileStatus.FileAnalysisError)
+        self.assertEqual(file.get("progress"), 100)
+        self.assertFalse(file.get("locked", False))
+        self.assertEqual(self._analysis_controller.get_infected_files_count(), 1)
+
+        # Exactly one slot was freed and refilled: the window is still
+        # full and file_08 took the freed slot.
+        locked = self._locked_filepaths()
+        self.assertEqual(len(locked), SIZE_LIMIT)
+        self.assertIn("/file_08.txt", locked)
+        self.assertNotIn("/file_00.txt", locked)
+
+        # The freed slot triggered the next fingerprint request.
+        deadline = time.time() + 3
+        while "/file_08.txt" not in self._fingerprint_requests() and (
+            time.time() < deadline
+        ):
+            time.sleep(0.1)
+        self.assertIn("/file_08.txt", self._fingerprint_requests())
+
+    def test_av_failure_releases_slots_of_errored_files(self) -> None:
+        """handle_av_failure releases the window slots of the files it
+        declares in error, and the freed slots admit the next candidates
+        while the analysis continues with the remaining engines.
+
+        Direct test of the ``handle_av_failure`` release site, in the
+        style of the fingerprint-failure test.
+        """
+        # A third engine keeps ANTIVIRUS_NEEDED engines available after
+        # the failure, so the analysis continues instead of aborting.
+        components = deepcopy(ANALYSIS_COMPONENTS)
+        components.append(
+            {
+                "id": "av3",
+                "domain_name": "Mac",
+                "label": "Third antivirus",
+                "type": "antivirus",
+                "state": "ready",
+                "version": "1.0.0-mock",
+                "description": "",
+            }
+        )
+        self._analysis_controller = AnalysisController(
+            files=self._files_queue,
+            analysis_components=components,
+            source_disks=[DISK_LABEL],
+            analysis_mode_=AnalysisMode.AnalyseSelection,
+        )
+        self._populate_files(_make_many_files(SIZE_LIMIT + 3))
+
+        self._analysis_controller.start_analysis()
+        time.sleep(0.5)
+
+        in_flight = {f"/file_{i:02d}.txt" for i in range(SIZE_LIMIT)}
+        self.assertEqual(self._locked_filepaths(), in_flight)
+
+        # One engine fails but ANTIVIRUS_NEEDED engines remain: the
+        # analysis continues instead of aborting.
+        aborted = self._analysis_controller.handle_av_failure("av1")
+
+        self.assertFalse(aborted)
+        self.assertEqual(
+            self._analysis_controller.get_analysis_state(),
+            AnalysisState.AnalysisRunning,
+        )
+
+        # Every in-flight file that could not reach a consensus is
+        # declared in error and its slot is released.
+        for fp in in_flight:
+            file = self._files_queue[fp]
+            self.assertEqual(file.get("status"), FileStatus.FileAnalysisError)
+            self.assertEqual(file.get("progress"), 100)
+            self.assertFalse(file.get("locked", False))
+        self.assertEqual(
+            self._analysis_controller.get_infected_files_count(), SIZE_LIMIT
+        )
+
+        # The freed slots admit the remaining candidates: the window
+        # keeps going with the next files.
+        remaining = {f"/file_{i:02d}.txt" for i in range(SIZE_LIMIT, SIZE_LIMIT + 3)}
+        self.assertEqual(self._locked_filepaths(), remaining)
+
+        # The refilled files are fingerprinted.
+        deadline = time.time() + 3
+        while not remaining <= self._fingerprint_requests() and (
+            time.time() < deadline
+        ):
+            time.sleep(0.1)
+        self.assertTrue(remaining <= self._fingerprint_requests())
+
+    def test_av_failure_abort_does_not_refill_window(self) -> None:
+        """An AV failure that aborts the analysis must not admit new
+        candidates into the window (explicit abort-refill guard).
+
+        The abort is decided before the errored files are released; the
+        ``__abort_in_progress`` guard ensures ``__process_next_file``
+        admits nothing once the abort is decided, independently of the
+        pre-marking of the in-flight files.
+        """
+        # Two engines only: losing one aborts the analysis
+        # (ANTIVIRUS_NEEDED = 2).
+        self._analysis_controller = self._create_controller()
+        self._populate_files(_make_many_files(SIZE_LIMIT + 4))
+
+        self._analysis_controller.start_analysis()
+        time.sleep(0.5)
+        self.assertEqual(
+            self._locked_filepaths(),
+            {f"/file_{i:02d}.txt" for i in range(SIZE_LIMIT)},
+        )
+        fingerprinted_before = set(self._fingerprint_requests())
+
+        # The failing engine aborts the analysis.
+        aborted = self._analysis_controller.handle_av_failure("av1")
+
+        self.assertTrue(aborted)
+        self.assertEqual(
+            self._analysis_controller.get_analysis_state(),
+            AnalysisState.AnalysisStopped,
+        )
+
+        # No new candidate is admitted: the window does not refill on
+        # abort, so no fingerprint is requested beyond the initial window.
+        time.sleep(0.5)
+        self.assertEqual(self._fingerprint_requests(), fingerprinted_before)
+        self.assertNotIn(f"/file_{SIZE_LIMIT:02d}.txt", self._fingerprint_requests())
+
+        # Every file is declared in error and unlocked.
+        for file in self._files_queue.values():
+            self.assertEqual(file.get("status"), FileStatus.FileAnalysisError)
+            self.assertEqual(file.get("progress"), 100)
+            self.assertFalse(file.get("locked", False))
+        self.assertEqual(
+            self._analysis_controller.get_infected_files_count(), SIZE_LIMIT + 4
+        )

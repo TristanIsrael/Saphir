@@ -11,18 +11,32 @@ The system is marked as used (dirty) as soon as a file's fingerprint is
 returned successfully by ``sys-usb`` (decision D4): the file has been read,
 so the system has been in contact with untrusted media. A fingerprint-read
 failure keeps the system clean and the file is declared in error.
+
+The number of files in flight (fingerprint requested but analysis not yet
+finalized) is bounded by ``SIZE_LIMIT``: the controller keeps a sliding
+analysis window over the pending files, refilled event-driven each time a
+file reaches a terminal state.  Single files are selected alphabetically by
+path before archives, and a single archive is only admitted when the window
+is otherwise empty.
 """
 
 from __future__ import annotations
 
 import time
-from threading import Lock
+from threading import RLock
 
 from libsaphir import ANTIVIRUS_NEEDED, TOPIC_ANALYSIS, FileStatus
 from PySide6.QtCore import Property, QObject, Signal
-from safecor import Api, DiskState, MqttHelper, Topics
+from safecor import Api, DiskState, FileHelper, MqttHelper, Topics
 
 from . import AnalysisHelper, AnalysisMode, AnalysisState
+
+# Maximum number of files in flight in the analysis window (fingerprint
+# requested but analysis not yet finalized).  Restored from the v1
+# implementation where the repository capacity was fixed to ``cpu_count = 8``
+# (workaround for bug #54, deliberately kept as a constant).  Sizing the
+# window from the machine's sysinfo is deferred to backlog issue #16.
+SIZE_LIMIT = 8
 
 
 class AnalysisController(QObject):
@@ -45,15 +59,26 @@ class AnalysisController(QObject):
     __files: dict
     __analysis_components = []
     __source_disks = []
-    __files_copy_queue_size = 0
     __start_times = {}
     __clean_files_count = 0
     __clean_files_size = 0
     __infected_files_count = 0
     __infected_files_size = 0
-    __queue_lock = Lock()
+    # Reentrant: terminal handlers release the analysis-window slot and
+    # refill it (``__release_slot`` -> ``__process_next_file``) while still
+    # holding the lock.
+    __queue_lock = RLock()
     __source_held = False
     __held_disk = None
+    # Epoch of the current analysis run.  Incremented on stop/reset so
+    # late responses (fingerprints, AV results) of a previous run are
+    # ignored; each in-flight file is stamped with its run's epoch.
+    __generation = 0
+    # Set as soon as ``handle_av_failure`` decides to abort the analysis,
+    # so the window refill (``__process_next_file``) admits no new
+    # candidate while the errored files are being released.  Cleared on
+    # start/reset so it cannot leak across runs.
+    __abort_in_progress = False
 
     # Signals
     stateChanged = Signal(AnalysisState)
@@ -114,9 +139,19 @@ class AnalysisController(QObject):
         self.__source_disks = list(source_disks)
 
     def start_analysis(self) -> None:
-        """Begin the analysis pipeline for all pending files."""
+        """Begin the analysis pipeline for all pending files.
+
+        Interrupted files are reset to the undefined state, then the
+        analysis window is filled: at most ``SIZE_LIMIT`` files are in
+        flight, the remaining ones wait for a slot to be released.
+        """
         Api().info("Starting the analysis", "AnalysisController")
         self.__set_analysis_state(AnalysisState.AnalysisRunning)
+        # New run: files stamped with a previous generation (interrupted
+        # runs) must not be accepted by the stale-response guards anymore.
+        self.__generation += 1
+        # A new run lifts the abort-refill guard of a previous run.
+        self.__abort_in_progress = False
 
         with self.__queue_lock:
             for file in self.__files.values():
@@ -138,14 +173,23 @@ class AnalysisController(QObject):
 
         Api().publish(f"{TOPIC_ANALYSIS}/resume", {})
 
-        # Enqueue fingerprint requests (non-blocking).
-        self.__enqueue_fingerprints()
+        # Fill the analysis window (bounded in-flight pipeline).
+        self.__process_next_file()
 
     def stop_analysis(self) -> None:
-        """Ask the AVs to stop and release resources."""
+        """Ask the AVs to stop and release resources.
+
+        All files in flight are released (unlocked) and the analysis
+        generation is incremented so that late responses (fingerprints, AV
+        results) belonging to the stopped run are ignored.
+        """
         Api().info("Stopping the analysis", "AnalysisController")
         Api().publish(f"{TOPIC_ANALYSIS}/stop", {})
         Api().clear_sys_usb_queues()
+        self.__generation += 1
+        with self.__queue_lock:
+            for file in self.__files.values():
+                file["locked"] = False
         self.__held_disk = None
         self.__set_source_held(False)
         self.__set_analysis_state(AnalysisState.AnalysisStopped)
@@ -170,6 +214,11 @@ class AnalysisController(QObject):
                 if c.get("id") == av_component_id:
                     self.__analysis_components.remove(c)
             aborted = len(self.__analysis_components) < ANTIVIRUS_NEEDED
+            # Explicit abort-refill guard: once the abort is decided, no
+            # new candidate may be admitted into the window while the
+            # errored files below are released (``__process_next_file``
+            # checks this flag before refilling).
+            self.__abort_in_progress = aborted
 
             errored = []
             for file in self.__files.values():
@@ -189,6 +238,11 @@ class AnalysisController(QObject):
                 self.__infected_files_count += 1
                 self.__infected_files_size += file.get("size", 0)
                 self.fileUpdated.emit(file.get("filepath", ""), ["status", "progress"])
+                # Terminal path: release the window slot.  The freed slot
+                # refills the window when the analysis continues with the
+                # remaining engines; on abort the ``__abort_in_progress``
+                # guard blocks the refill.
+                self.__release_slot(file.get("filepath", ""), file.get("disk", ""))
 
         if aborted:
             Api().error(
@@ -204,15 +258,26 @@ class AnalysisController(QObject):
         return False
 
     def reset(self):
-        """Reset analysis counters and internal state."""
+        """Reset analysis counters and internal state.
+
+        The analysis generation is also incremented so any late response
+        of a previous run is ignored, and every file locked by a previous
+        run is released (mirroring ``stop_analysis``): ``reset`` is safe
+        to call even when the caller did not clear the file queue first.
+        """
         self.__clean_files_count = 0
         self.__clean_files_size = 0
         self.__infected_files_count = 0
         self.__infected_files_size = 0
-        self.__files_copy_queue_size = 0
         self.__start_times = {}
         self.__source_held = False
         self.__held_disk = None
+        # A reset lifts the abort-refill guard of a previous run.
+        self.__abort_in_progress = False
+        self.__generation += 1
+        with self.__queue_lock:
+            for file in self.__files.values():
+                file["locked"] = False
 
     def is_source_held(self) -> bool:
         """Return True when the analysis is held on a source disconnection."""
@@ -250,7 +315,11 @@ class AnalysisController(QObject):
         Success → emit ``systemUsed`` (D4), record the fingerprint and
         request the analysis.  Failure (empty fingerprint) → the file was
         not read, so the system stays clean; the file is declared in error
-        and the analysis continues with the next one.
+        and the analysis continues with the next one.  Responses stamped
+        with a previous analysis generation (stopped run) are ignored, and
+        a duplicate response for a file whose analysis request was already
+        issued in the current window admission is ignored as well (no
+        re-publishing of the analysis request).
         """
         if not MqttHelper.check_payload(payload, ["disk", "filepath", "fingerprint"]):
             Api().error(f"Malformed fingerprint response: {payload}")
@@ -266,6 +335,11 @@ class AnalysisController(QObject):
                 Api().warn(f"Fingerprint response for unknown file {disk}{filepath}")
                 return
 
+            if file.get("analysis_generation", self.__generation) != self.__generation:
+                # Stale fingerprint of a previous (stopped) analysis run.
+                Api().debug(f"Ignoring stale fingerprint response for {disk}{filepath}")
+                return
+
             if not fingerprint:
                 # Failed to compute the fingerprint: the system stays clean
                 # for this file; declare the file in error and continue.
@@ -275,11 +349,12 @@ class AnalysisController(QObject):
                 )
                 file["status"] = FileStatus.FileAnalysisError
                 file["progress"] = 100
-                file["locked"] = False
                 self.__infected_files_count += 1
                 self.__infected_files_size += file.get("size", 0)
                 self.fileUpdated.emit(filepath, ["status", "progress"])
                 self.resultsChanged.emit()
+                # Terminal path: release the window slot and refill it.
+                self.__release_slot(filepath, disk)
                 return
 
             if file.get("status") not in (
@@ -287,6 +362,17 @@ class AnalysisController(QObject):
                 FileStatus.FileAnalysing,
             ):
                 # Already processed or final state → stale response.
+                return
+
+            if file.get("analysis_requested"):
+                # Duplicate fingerprint response within the same window
+                # admission: the analysis request was already issued for
+                # this file.  Re-publishing it would only waste AV work.
+                Api().debug(
+                    f"Ignoring duplicate fingerprint response for "
+                    f"{disk}{filepath}: the analysis request was already "
+                    "issued"
+                )
                 return
 
             # Now request analysis with the fingerprint.
@@ -297,6 +383,11 @@ class AnalysisController(QObject):
                 f"{TOPIC_ANALYSIS}/request",
                 {"disk": disk, "filepath": filepath, "fingerprint": fingerprint},
             )
+            # Mark the request as issued so a duplicate fingerprint
+            # response in the same window admission does not re-publish
+            # it.  The marker is cleared when the file is admitted to the
+            # window again (``__process_next_file``).
+            file["analysis_requested"] = True
 
         # D4: dirty point — the system becomes dirty only after a
         # successful fingerprint is returned by sys-usb.
@@ -380,7 +471,8 @@ class AnalysisController(QObject):
                             )
                 self.__held_disk = None
                 self.__set_source_held(False)
-                self.__enqueue_fingerprints()
+                # Refill the analysis window with the re-fingerprinted files.
+                self.__process_next_file()
             else:
                 # A different disk was re-inserted while the source was
                 # held → the coherence check fails, a reset is required.
@@ -434,6 +526,11 @@ class AnalysisController(QObject):
             ):
                 return
 
+            if file.get("analysis_generation", self.__generation) != self.__generation:
+                # Stale result of a previous (stopped) analysis run.
+                Api().debug(f"Ignoring stale analysis result for {disk}{filepath}")
+                return
+
             # The shared dict is keyed by the bare filepath.
             clean, file_size = AnalysisHelper.update_file_result(
                 self.__files,
@@ -460,6 +557,9 @@ class AnalysisController(QObject):
 
                 self.resultsChanged.emit()
 
+                # Terminal path: release the window slot and refill it.
+                self.__release_slot(filepath, disk)
+
     def __handle_error(self, payload: dict) -> None:
         filepath = payload.get("filepath", "")
         disk = payload.get("disk", "")
@@ -478,6 +578,10 @@ class AnalysisController(QObject):
             ):
                 return
 
+            if file.get("analysis_generation", self.__generation) != self.__generation:
+                # Stale error of a previous (stopped) analysis run.
+                return
+
             file["status"] = FileStatus.FileAnalysisError
             file["progress"] = 100
             self.__infected_files_count += 1
@@ -485,42 +589,136 @@ class AnalysisController(QObject):
             self.fileUpdated.emit(filepath, ["status", "progress"])
             self.resultsChanged.emit()
 
+            # Terminal path: release the window slot and refill it.
+            self.__release_slot(filepath, disk)
+
     def __set_source_held(self, held: bool) -> None:
         if held == self.__source_held:
             return
         self.__source_held = held
         self.sourceHoldChanged.emit(held)
 
-    # ---------- fingerprint queue ---------- #
+    # ---------- analysis window (bounded in-flight pipeline) ---------- #
 
-    def __enqueue_fingerprints(self) -> None:
-        """Iterate the file list and request fingerprints for pending files.
+    def __get_free_slots(self) -> int:
+        """Return the number of free slots in the analysis window.
 
-        For each file whose status is ``FileStatusUndefined`` the controller
-        asks ``sys-usb`` to compute the file's fingerprint.  Responses are
-        delivered asynchronously on ``Topics.FILE_FINGERPRINT/response`` and
-        trigger the analysis request.
+        Restored from the v1 ``__get_repository_free_slots``: the window
+        holds at most ``SIZE_LIMIT`` files in flight.  The number of files
+        currently locked is read from ``AnalysisHelper.get_repository_size``
+        (which counts locked files), so there is no separate counter to
+        keep in sync.
+        """
+        return SIZE_LIMIT - AnalysisHelper.get_repository_size(self.__files)
+
+    def __get_next_group_of_files(self, size_limit: int) -> list[dict]:
+        """Return up to *size_limit* candidate files for the analysis window.
+
+        Restored from the v1 implementation.  Only files that are not
+        locked and still ``FileStatusUndefined`` are candidates; they are
+        ordered alphabetically by path and single files are provided before
+        archives.  An archive is only admitted when the window is otherwise
+        empty (no file in flight) and only one archive at a time.
+
+        The v1 archive-mounting mechanism (``MOUNT_ARCHIVES`` /
+        ``BIG_FILE_SIZE_IN_MB``) was removed in Saphir 4.x (ADR 0018):
+        archives are regular files scanned in place on the USB mount,
+        like any other file.  The archives-last rule above is therefore
+        live: real archive entries are deferred (admitted after the
+        single files, one at a time when the window is empty), not
+        excluded.
+        """
+        group: list[dict] = []
+
+        # Candidates: not yet in the window, still undefined, carrying the
+        # fields required to request a fingerprint, ordered alphabetically.
+        filtered = sorted(
+            (
+                f
+                for f in self.__files.values()
+                if not f.get("locked", False)
+                and f.get("status", FileStatus.FileStatusUndefined)
+                == FileStatus.FileStatusUndefined
+                and f.get("filepath")
+                and f.get("disk")
+            ),
+            key=lambda f: f.get("filepath", ""),
+        )
+
+        # Single files are provided first, in alphabetical order.
+        for file in filtered:
+            if not FileHelper.is_archive_file(file.get("name", "")):
+                group.append(file)
+            if len(group) >= size_limit:
+                # We stop adding files when the window is full.
+                break
+
+        # Archives are only admitted when the window is otherwise empty,
+        # and only one archive at a time.
+        if not group and AnalysisHelper.get_repository_size(self.__files) == 0:
+            for file in filtered:
+                if FileHelper.is_archive_file(file.get("name", "")):
+                    group.append(file)
+                    break  # We return only one archive
+
+        return group
+
+    def __process_next_file(self) -> None:
+        """Refill the analysis window with the next candidate files.
+
+        Event-driven replacement of the v1 copy loop: called when the
+        analysis starts and every time a file reaches a terminal state (via
+        ``__release_slot``).  At most ``SIZE_LIMIT`` files are in flight;
+        each candidate is locked, stamped with the current analysis
+        generation and its fingerprint is requested from ``sys-usb``.
+        Nothing is requested when the window is full, when no candidate
+        remains, or while an analysis abort is in progress
+        (``__abort_in_progress``).
         """
         with self.__queue_lock:
-            for filepath, file in self.__files.items():
-                if file.get("status") != FileStatus.FileStatusUndefined:
-                    continue
-                if file.get("locked", False):
-                    continue
+            while (
+                self.__analysis_state == AnalysisState.AnalysisRunning
+                and not self.__abort_in_progress
+                and self.__get_free_slots() > 0
+            ):
+                group = self.__get_next_group_of_files(self.__get_free_slots())
+                if not group:
+                    break
 
-                disk = file.get("disk", "")
-                filepath_ = file.get("filepath", "")
-                if not filepath_ or not disk:
-                    continue
+                for file in group:
+                    filepath = file.get("filepath", "")
+                    disk = file.get("disk", "")
 
-                file["locked"] = True
-                file["status"] = FileStatus.FileAnalysing  # "fingerprinting"
+                    file["locked"] = True
+                    file["status"] = FileStatus.FileAnalysing  # "fingerprinting"
+                    file["analysis_generation"] = self.__generation
+                    # Clear the duplicate-response guard of a previous
+                    # admission of this file (if any).
+                    file["analysis_requested"] = False
 
-                self.__start_times[filepath] = time.time()
-                self.__files_copy_queue_size += 1
+                    self.__start_times[filepath] = time.time()
 
-                # Request fingerprint from sys-usb
-                Api().get_file_fingerprint(filepath_, disk)
+                    # Request the fingerprint from sys-usb; the response is
+                    # delivered asynchronously and triggers the analysis
+                    # request (see __on_fingerprint).
+                    Api().get_file_fingerprint(filepath, disk)
+
+    def __release_slot(self, filepath: str, disk: str = "") -> None:
+        """Release the analysis-window slot occupied by a finalized file.
+
+        Every terminal path (fingerprint failure, consensus reached,
+        analysis error, AV failure) must call this so the freed slot
+        admits the next candidate file (event-driven refill).  Unlocking
+        is idempotent; ``stop_analysis`` releases all slots without
+        refilling.
+        """
+        with self.__queue_lock:
+            file = self._find_file(filepath, disk)
+            if file is None:
+                return
+            file["locked"] = False
+            # Event-driven refill: the freed slot admits the next candidate.
+            self.__process_next_file()
 
     # ------------------------------------------------------------------ #
     # Getters and setters

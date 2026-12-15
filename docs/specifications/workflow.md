@@ -287,6 +287,9 @@ Reset is allowed **only when no operation is running**. It is blocked from `Syst
 ### I9: Reset is Idempotent
 A **Reset** always returns the system to its **initial state**: state `SystemReady`, queue empty, all counters zero, and the visual status back to **Ready** (§7.2). Resetting an already-clean system is a no-op.
 
+### I10: Bounded Analysis Window
+During `SystemAnalysisRunning`, the number of files **in flight** (fingerprinted or being analyzed, not yet finalized) **never exceeds `size_limit`** (fixed at **8** for now; sizing deferred to #16). Candidate files are selected in alphabetical order of file path; non-archive files are admitted first, and an archive is processed one at a time only when nothing else is in flight (active: archives are scanned in place as regular files, ADR 0018 — the rule deprioritizes archive entries rather than excluding them). While held (D3, §8.8), no file is admitted. Full semantics: F3 "Analysis window" in [`features.md`](features.md).
+
 ---
 
 ## 6. Error Handling

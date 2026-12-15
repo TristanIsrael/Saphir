@@ -10,9 +10,15 @@ permissions:
   - action: edit
     resource: "*"
     effect: allow
+  # --- Global shell policy: allow by default (including chained/multi-line
+  # --- command blocks, which pattern rules cannot match). Destructive or
+  # --- state-discarding commands are denied by explicit rules placed AFTER
+  # --- this rule (last rule wins). Note: a chained command containing a
+  # --- destructive form escapes the deny patterns; the mission rules
+  # --- (no commit/push without user request) still apply. ---
   - action: shell
     resource: "*"
-    effect: ask
+    effect: allow
   - action: shell
     resource: "ls *"
     effect: allow
@@ -46,6 +52,42 @@ permissions:
   - action: shell
     resource: "git log *"
     effect: allow
+  # Additional read-only inspection forms (no working-tree changes).
+  - action: shell
+    resource: "git show *"
+    effect: allow
+  - action: shell
+    resource: "git rev-parse *"
+    effect: allow
+  - action: shell
+    resource: "git ls-files *"
+    effect: allow
+  - action: shell
+    resource: "git describe *"
+    effect: allow
+  - action: shell
+    resource: "grep *"
+    effect: allow
+  - action: shell
+    resource: "diff *"
+    effect: allow
+  # Working-tree discarding forms are denied (declared BEFORE the checkout -b
+  # allow so last-rule-wins keeps branch creation working).
+  - action: shell
+    resource: "git restore *"
+    effect: deny
+  - action: shell
+    resource: "git checkout *"
+    effect: deny
+  - action: shell
+    resource: "git checkout"
+    effect: deny
+  # Branch creation only: creates a new branch and checks it out, never
+  # discards working-tree changes (fails if the branch exists). Placed AFTER
+  # the checkout denies so it wins (last rule wins).
+  - action: shell
+    resource: "git checkout -b *"
+    effect: allow
   # State-changing stash forms are denied (last rule wins): a stash on the
   # shared working tree risks stranding uncommitted work if the session is
   # interrupted between push and pop. Only the read-only listing is allowed,
@@ -61,10 +103,16 @@ permissions:
     effect: allow
   - action: shell
     resource: "git commit *"
-    effect: ask
+    effect: deny
+  - action: shell
+    resource: "git commit"
+    effect: deny
   - action: shell
     resource: "git push *"
-    effect: ask
+    effect: deny
+  - action: shell
+    resource: "git push"
+    effect: deny
   - action: shell
     resource: "* echo *"
     effect: allow

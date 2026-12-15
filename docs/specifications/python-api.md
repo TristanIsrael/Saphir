@@ -121,8 +121,8 @@ Each call publishes `{topic}/request`; the answer arrives later on `{topic}/resp
 | `discover_components()` | `system/discover/components` | `{topic}/response` — the component list |
 | `publish_components(components: list)` | — | Saphir **publishes** on `{topic}/response` to answer a discovery request (AV domains advertise `type: "antivirus"`) |
 | `request_energy_state()` | `system/energy/state` | `{topic}/response` — battery level + plugged (the only polling in the system: 5 s timer) |
-| `request_system_info()` | `system/info` | `{topic}/response` — core/system/storage info (F9, repository capacity) |
-| `clear_sys_usb_queues()` | `system/sys-usb/clear-queues` | `{topic}/response` — cancels in-flight repository reads (Pause) |
+| `request_system_info()` | `system/info` | `{topic}/response` — core/system/storage info (F9) |
+| `clear_sys_usb_queues()` | `system/sys-usb/clear-queues` | `{topic}/response` — clears the sys-usb command queues on Pause (`stop_analysis`), cancelling queued file reads |
 | `get_default_language()` | `system/settings/languages/default` | `{topic}/response` — ISO2 language |
 | `notify_gui_ready()` | — | notification `system/workflow/gui_ready` `{}` — **mandatory**: removes the splash screen |
 | `shutdown()` | `system/workflow/shutdown` | response via `add_shutdown_callback` |

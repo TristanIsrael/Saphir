@@ -9,10 +9,19 @@ permissions:
     resource: "*"
     effect: deny
 
-  # --- Shell: default = ask ---
+  # --- Shell: default = allow (2026-12-14, coordinator, per PO choice
+  # --- applied to the developer agent). Chained/multi-line command blocks
+  # --- cannot be matched by the per-command allow patterns below, so they
+  # --- fell through to ask and blocked the session repeatedly. Destructive
+  # --- or state-changing forms remain denied by the guards AFTER this rule
+  # --- (last matching rule wins), including whole-value patterns such as
+  # --- "*> *" that catch a redirect anywhere in a chained command. Residual:
+  # --- a chained command embedding a prefix-anchored destructive form
+  # --- (e.g. "ls; rm x") escapes those deny patterns; the "edit: deny" rule
+  # --- above plus the read-only mission remain the second line of defense. ---
   - action: shell
     resource: "*"
-    effect: ask
+    effect: allow
 
   # --- Git (read only) ---
   - { action: shell, resource: "git status*",   effect: allow }
