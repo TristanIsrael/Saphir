@@ -128,7 +128,7 @@ Each call publishes `{topic}/request`; the answer arrives later on `{topic}/resp
 | `shutdown()` | `system/workflow/shutdown` | response via `add_shutdown_callback` |
 | `restart_domain(domain_name)` | `system/workflow/restart_domain` | response via `add_restart_callback`; AV domains also **subscribe** to this topic to restart themselves when addressed — see the `restart_domain` entry in [`../safecor-divergences.md`](../safecor-divergences.md): since the 2026-12-02 Safecor docs, a non-forced restart is refused for **business** domains, which breaks Saphir's `reset()` (Safecor-side regression, fix pending) |
 | `switch_gui(domain_name)` | `system/gui/switch` | `{topic}/response` — swap the visible GUI domain (Saphir ↔ Viewer) |
-| `mount_file(disk, filepath)` / `unmount(disk)` | `system/disks/mount_file` / `unmount` | disk-state notification — archive mounting; the Saphir code path is gated by the `MOUNT_ARCHIVES` constant (dormant, see [`../architecture/decisions/0018-archive-mounting-removed.md`](../architecture/decisions/0018-archive-mounting-removed.md)) |
+| `mount_file(disk, filepath)` / `unmount(disk)` | `system/disks/mount_file` / `unmount` | disk-state notification — archive mounting was removed from Saphir and these functions are no longer used by Saphir (see [`../architecture/decisions/0018-archive-mounting-removed.md`](../architecture/decisions/0018-archive-mounting-removed.md)); the `MOUNT_ARCHIVES` constant remains in libsaphir but gates no code path |
 
 Also available (not used by Saphir today): `get_languages_list()`, `get_current_language()`, `set_current_language()`, `ping()`, `archive_extensions_handled()`.
 
