@@ -1,3 +1,6 @@
+from __future__ import annotations
+
+import csv
 import json
 import os
 import re
@@ -5,10 +8,14 @@ import subprocess
 import threading
 import time
 
-from safecor import ComponentState, System
+from safecor import ComponentState, FileHelper, System
 
 from libsaphir import DEVMODE, FileStatus
-from libsaphir._abstract_antivirus_controller import AbstractAntivirusController
+from libsaphir._abstract_antivirus_controller import (
+    AbstractAntivirusController,
+    AnalysisLot,
+    LotFile,
+)
 
 # Timeouts (seconds) for the subprocess calls made by the lazy-start logic.
 # The callbacks run on threads owned by Safecor or by this controller, so a
@@ -22,6 +29,14 @@ LXC_STOP_TIMEOUT = 30.0
 # the start path runs again (issue #172).
 CONTAINER_STOP_WAIT_TIMEOUT = 15.0
 CONTAINER_STOP_POLL_INTERVAL = 0.2
+# ESET container and engine binaries, mirroring the saphir-av-eset shell
+# wrappers (scan-file.sh, get-scan-result.sh).  The batch flow invokes the
+# engine binaries directly through lxc-attach because none of the wrappers
+# accepts multiple target paths.
+ESET_CONTAINER_NAME = "saphir-container-eset"
+ODSCAN_BIN = "/opt/eset/eea/bin/odscan"
+LSLOG_BIN = "/opt/eset/eea/sbin/lslog"
+ODSCAN_PROFILE = "@In-depth scan"
 
 
 class EeaAntivirusController(AbstractAntivirusController):
@@ -410,6 +425,339 @@ class EeaAntivirusController(AbstractAntivirusController):
 
         # print("non handled")
         # return True, False, "Unhandled case"
+
+    def _analyse_batch(self, lot: AnalysisLot) -> None:
+        """ESET batch override: one odscan invocation plus one lslog parse
+        per lot (ADR 0020).
+
+        The base class dispatches the lot and publishes the "scanning"
+        phase; this hook owns the engine call and the "log-parsing" and
+        "done" phases.  odscan only prints the JSON session header on
+        stdout (finding T6): per-file verdicts are attributed from the ods
+        log via lslog, never from odscan's return code or stdout.
+
+        A fingerprint mismatch excludes that file from the engine call (a
+        ``fingerprint_error`` result is published for it) and the lot
+        continues with the remaining files (§3.7).  Files the engine leaves
+        without a verdict (not scanned, absent from the log) publish no
+        per-file result: they are counted as ``not_scanned`` and the GUI
+        reconciles them as ``FileAnalysisError`` at "done" time (ADR 0020).
+
+        As in the per-file path, a container restart (USB remount) bumps
+        the scan abort epoch: a lot whose odscan observed the epoch change
+        publishes NO verdict (issue #172); only the terminal "done" event
+        closes the lot lifecycle.
+        """
+        abort_epoch = self.__scan_abort_epoch
+
+        # NFR-1 integrity filter, mirroring the base-class __scan_lot_file.
+        scannable: list[LotFile] = []
+        for lotfile in lot.files:
+            if lotfile.fingerprint:
+                storage_filepath = f"{self._usb_mount_point}/{lot.disk}{lotfile.path}"
+                actual = FileHelper.calculate_fingerprint(storage_filepath)
+                if actual and actual != lotfile.fingerprint:
+                    self.error(
+                        f"Fingerprint mismatch for {lot.disk}{lotfile.path}: "
+                        f"expected {lotfile.fingerprint}, got {actual}"
+                    )
+                    self.publish_result(
+                        lotfile.path,
+                        False,
+                        "Fingerprint mismatch (file on the media does not "
+                        "match the recorded fingerprint)",
+                        fingerprint_error=True,
+                        disk=lot.disk,
+                    )
+                    continue
+            scannable.append(lotfile)
+
+        if not scannable:
+            # Every file was excluded by the integrity check: the engine is
+            # not invoked at all.
+            self._publish_lot_status(
+                lot,
+                "done",
+                **self._AbstractAntivirusController__take_lot_counters(lot.lot_id),
+            )
+            return
+
+        # One odscan invocation over the remaining paths.  A lot holds at
+        # most 64 files, well inside the ARG_MAX envelope (ADR 0020, T7).
+        proc = subprocess.run(
+            [
+                "lxc-attach",
+                "-n",
+                ESET_CONTAINER_NAME,
+                "--",
+                ODSCAN_BIN,
+                "-s",
+                f"--profile={ODSCAN_PROFILE}",
+                "--show-scan-info",
+                *[
+                    f"{self._usb_mount_point}/{lot.disk}{lotfile.path}"
+                    for lotfile in scannable
+                ],
+            ],
+            check=False,
+            capture_output=True,
+        )
+
+        if self.__scan_abort_epoch != abort_epoch:
+            # The container restart (USB remount) force-stopped the scan
+            # mid-lot: publish NO verdict, a partial verdict must never
+            # surface (issue #172).  The terminal "done" event still closes
+            # the lot lifecycle; recovery relies on the GUI hold/resume
+            # mechanism (D3 re-enqueues in-flight files on reconnect).
+            self.debug(
+                f"Lot {lot.lot_id} scan was aborted by the container "
+                "restart; no result published."
+            )
+            self._publish_lot_status(
+                lot,
+                "done",
+                **self._AbstractAntivirusController__take_lot_counters(lot.lot_id),
+            )
+            return
+
+        log_name = self.__extract_batch_log_name(lot, proc)
+        if log_name == "":
+            # odscan failed before opening a session (engine error, rc 100,
+            # ...): no log exists, so no verdict can be attributed.  The
+            # files are counted as not scanned without a per-file result;
+            # the GUI reconciles them as FileAnalysisError at "done" time.
+            self.error(
+                f"Lot {lot.lot_id}: odscan failed (rc={proc.returncode}): "
+                f"{self.__decode_output(proc.stderr) or self.__decode_output(proc.stdout)}"
+            )
+            self.__add_lot_not_scanned(lot, len(scannable))
+            self._publish_lot_status(
+                lot,
+                "done",
+                **self._AbstractAntivirusController__take_lot_counters(lot.lot_id),
+            )
+            return
+
+        self._publish_lot_status(lot, "log-parsing")
+        self.__publish_batch_verdicts(lot, scannable, log_name)
+
+    def __extract_batch_log_name(
+        self, lot: AnalysisLot, proc: subprocess.CompletedProcess
+    ) -> str:
+        """Extract the ods log_name from the odscan JSON session header.
+
+        ``odscan --show-scan-info`` prints a one-line JSON header
+        (``{"type": 0, "session_id": N, "log_name": "X"}``) on stdout and
+        the stdout stays header-only even after the scan ends (finding T6),
+        so the per-file results exist only in the ods log.
+        """
+        stdout = self.__decode_output(proc.stdout)
+        if stdout == "":
+            return ""
+        try:
+            data = json.loads(stdout)
+        except json.JSONDecodeError:
+            self.error(f"Lot {lot.lot_id}: unparsable odscan stdout: {stdout!r}")
+            return ""
+        return data.get("log_name", "")
+
+    @staticmethod
+    def __decode_output(output: bytes | None) -> str:
+        """Decode subprocess output to a stripped string ("" when empty)."""
+        if not output:
+            return ""
+        return output.decode(errors="replace").strip()
+
+    def __add_lot_not_scanned(self, lot: AnalysisLot, count: int) -> None:
+        """Accumulate verdict-less files in the lot counters.
+
+        Files the engine could not scan (or that never appeared in the log)
+        publish no per-file result — the GUI reconciles them as
+        ``FileAnalysisError`` at "done" time (ADR 0020) — but protocol §3.4
+        counts them in the ``not_scanned`` counter, so they are added here
+        exactly like the base-class fallback does for a raising file.
+        """
+        with self._AbstractAntivirusController__lot_counters_lock:
+            counters = self._AbstractAntivirusController__lot_counters.setdefault(
+                lot.lot_id, {"scanned": 0, "detected": 0, "not_scanned": 0}
+            )
+            counters["not_scanned"] += count
+
+    def __publish_batch_verdicts(
+        self, lot: AnalysisLot, scannable: list[LotFile], log_name: str
+    ) -> None:
+        """Parse the ods log once and publish the lot's per-file verdicts.
+
+        Verdict attribution (findings T1/T6):
+        - an ``--ods-events`` row carrying a detection for the file's URI
+          (or for an object inside an archive stored in that file) marks
+          the file detected;
+        - an ``--ods-notscanned`` row (or an ``--ods-events`` not-scanned
+          event) for the file's URI marks it not scanned;
+        - any remaining file was scanned clean.
+
+        If either per-file query fails, no verdict can be safely attributed
+        (a missing events CSV would publish detected files as clean): the
+        whole lot then falls back to not-scanned accounting without any
+        per-file result.
+        """
+        summary = self.__lslog_output([f"--ods-details={log_name}"])
+        events_output = self.__lslog_output(["-c", f"--ods-events={log_name}"])
+        not_scanned_output = self.__lslog_output(["-c", f"--ods-notscanned={log_name}"])
+
+        if events_output == "" or not_scanned_output == "":
+            self.error(
+                f"Lot {lot.lot_id}: lslog queries failed for log "
+                f"{log_name}; no verdict attributed."
+            )
+            self.__add_lot_not_scanned(lot, len(scannable))
+            self._publish_lot_status(
+                lot,
+                "done",
+                **self._AbstractAntivirusController__take_lot_counters(lot.lot_id),
+            )
+            return
+
+        events = self.__parse_lslog_csv(events_output, "Time detected")
+        not_scanned_rows = self.__parse_lslog_csv(not_scanned_output, "Object URI")
+        self.debug(
+            f"Lot {lot.lot_id} lslog summary: "
+            f"{' | '.join(summary.splitlines()) if summary else 'unavailable'}"
+        )
+
+        not_scanned_count = 0
+        for lotfile in scannable:
+            storage_path = f"{self._usb_mount_point}/{lot.disk}{lotfile.path}"
+            uri = f"file://{storage_path}"
+            archive_uri_prefix = f"eset.archive:file://{storage_path}"
+
+            detection = self.__find_detection(events, uri, archive_uri_prefix)
+            if detection is not None:
+                details = self.__format_detection_details(detection)
+                self.update_status(
+                    lotfile.path, FileStatus.FileInfected, 100, disk=lot.disk
+                )
+                self.publish_result(lotfile.path, False, details, disk=lot.disk)
+                continue
+
+            if self.__is_not_scanned(not_scanned_rows, events, uri):
+                # The engine could not scan the file (damaged archive, ...):
+                # no per-file result; the GUI reconciles it as
+                # FileAnalysisError at "done" time.
+                not_scanned_count += 1
+                continue
+
+            self.update_status(lotfile.path, FileStatus.FileClean, 100, disk=lot.disk)
+            self.publish_result(lotfile.path, True, "No threat detected", disk=lot.disk)
+
+        if not_scanned_count:
+            self.__add_lot_not_scanned(lot, not_scanned_count)
+
+        self._publish_lot_status(
+            lot,
+            "done",
+            **self._AbstractAntivirusController__take_lot_counters(lot.lot_id),
+        )
+
+    def __lslog_output(self, arguments: list[str]) -> str:
+        """Run one lslog query inside the ESET container.
+
+        Returns the ANSI-stripped stdout, or "" when the query failed
+        (non-zero return code or empty output).  lslog lives in sbin/
+        inside the container, not bin/ (finding T6).
+        """
+        proc = subprocess.run(
+            [
+                "lxc-attach",
+                "-n",
+                ESET_CONTAINER_NAME,
+                "--",
+                LSLOG_BIN,
+                *arguments,
+            ],
+            check=False,
+            capture_output=True,
+        )
+        if proc.returncode != 0:
+            self.debug(
+                f"lslog {' '.join(arguments)} failed (rc={proc.returncode}): "
+                f"{self.__decode_output(proc.stderr)}"
+            )
+            return ""
+        return self.__strip_ansi(self.__decode_output(proc.stdout))
+
+    @staticmethod
+    def __strip_ansi(text: str) -> str:
+        """Strip ANSI colour sequences from an lslog/odscan output."""
+        return re.sub(r"\x1b\[[0-9;]*m", "", text)
+
+    @staticmethod
+    def __parse_lslog_csv(text: str, header_marker: str) -> list[list[str]]:
+        """Parse an lslog CSV output, dropping the header line.
+
+        The csv module handles the quoting of URIs containing commas.  A
+        row whose first field equals ``header_marker`` is the header and is
+        skipped (``Time detected`` for the events CSV, ``Object URI`` for
+        the not-scanned CSV).
+        """
+        rows: list[list[str]] = []
+        for line in text.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            row = next(csv.reader([line]))
+            if row[0] == header_marker:
+                continue
+            rows.append(row)
+        return rows
+
+    @staticmethod
+    def __find_detection(
+        events: list[list[str]], uri: str, archive_uri_prefix: str
+    ) -> list[str] | None:
+        """Return the first detection events row for a file, if any.
+
+        A row attributes to the file when its Object URI is the file itself
+        or an object inside an archive stored in that file
+        (``eset.archive:file://<path>/...``).  A detection carries a
+        non-empty Detection field; not-scanned events leave it empty.
+        """
+        for row in events:
+            if len(row) < 5:
+                continue
+            object_uri = row[1]
+            if object_uri != uri and not object_uri.startswith(archive_uri_prefix):
+                continue
+            if row[2] != "":
+                return row
+        return None
+
+    @staticmethod
+    def __format_detection_details(row: list[str]) -> str:
+        """Human-readable details for a detection events row.
+
+        Columns: Time detected, Object URI, Detection, Detection Type,
+        Action.
+        """
+        details = f"ESET detection: {row[2]}"
+        if row[3]:
+            details += f" ({row[3]})"
+        if row[4]:
+            details += f" - {row[4]}"
+        return details
+
+    @staticmethod
+    def __is_not_scanned(
+        not_scanned_rows: list[list[str]], events: list[list[str]], uri: str
+    ) -> bool:
+        """True when the engine reports the file as not scanned.
+
+        Both the --ods-notscanned CSV and the not-scanned events (empty
+        Detection field, reason in the Action column) are considered.
+        """
+        if any(row and row[0] == uri for row in not_scanned_rows):
+            return True
+        return any(len(row) >= 5 and row[1] == uri and row[2] == "" for row in events)
 
     def _stop_immediately(self):
         subprocess.run(["/usr/lib/saphir/bin/stop-all-scans.sh"], check=False)
