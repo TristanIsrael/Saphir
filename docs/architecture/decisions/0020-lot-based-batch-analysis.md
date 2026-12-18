@@ -4,6 +4,7 @@
 > **Date**: 2026-12-18
 > **Source**: batch-analysis redesign proposal (Parts A/B/C + decisions D1, D2, Q6, Q8, Q12)
 > **Amends**: none. Related: 0004 (hooks extended), 0005 (consensus unchanged), 0019 (invariants unchanged). 0013 is explicitly **not** amended (see below).
+> **Amended**: 2026-12-18 — acceptance-time probes closed with appliance evidence (no decision change).
 
 ## Context
 
@@ -26,8 +27,11 @@ Template Method (0004) is respected: the base class gains an `_analyse_batch` ho
 
 ## Consequences
 
-- ~7× scan-speed potential on the ESET side; ClamAV lot batching removes it as the wall-clock bottleneck.
+- ~7× scan-speed potential on the ESET side (batch of 64 ≈ 0.058 s/file vs ~0.41 s/file sequential). ClamAV lot batching does **not** yield a comparable speedup — measured ~1.2× vs sequential on cold files (I/O-bound, no startup cost to amortise); its value is per-file attribution, robustness and verdict granularity, **not** wall-clock optimisation. End-to-end speedup is bounded by the slowest engine (cold ClamAV ≈ 1.56 s/file).
 - The GUI gains real per-file progress (fingerprinting → requested → analysing → verdict) animating the existing queue model; no new QML model.
 - New protocol surface: `saphir/analysis/batch-request` (§3.7); additive `run_id`/`lot_id` on `response`/`status`. The per-file `request` topic and its end-to-end handling are **preserved unchanged** — it coexists with the batch flow with no deprecation, which also retains **mixed-version compatibility** (an old GUI can still drive a new AV domain per-file, and vice versa).
 - Direct USB mount (0019) is unchanged: AV domains still read `/media/usb` read-only; the D3 source-hold and D4 dirty-point rules still apply (held files are re-fingerprinted before re-dispatch).
-- Open at acceptance time: ClamAV lot throughput/attribution pending the appliance probe (Probe A); `FileAnalysing` granularity pending the mid-scan lslog probe (T6); lot ≤64 × path-length ARG_MAX envelope pending (T7).
+- Probe results (2026-12-18, appliance — all three acceptance-time probes closed):
+  - **ClamAV lot attribution confirmed** (Probe A): path-qualified `<path>: OK` / `<path>: Eicar-Test-Signature FOUND` lines; mixed lot (64 clean + 1 EICAR) → rc=1 with exactly one FOUND line; rc 0/1/2 mapping as specified. Throughput gain only ~1.2× vs sequential (see Consequences) — no ClamAV speedup claim is made.
+  - **`FileAnalysing` stays lot-granular** (T6, verified twice): mid-scan lslog exposes no partial per-file results (zeroed counters, lslog errors during scan); progress parsing happens once after the scan returns.
+  - **Lot ≤64 is safe** (T7): 64 paths × ≤~150 chars ≈ 9.7 KB ≈ 7% of the lxc-attach ARG_MAX envelope (~13× margin); the binding limit for a single giant argument is the DomU ARG_MAX 131 072 (MAX_ARG_STRLEN 128 KiB). No `--file-list` staging is needed for ESET lot dispatch.
