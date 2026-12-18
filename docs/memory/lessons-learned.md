@@ -100,3 +100,90 @@
 **Refuted hypotheses**: missing `eset-eea-*` users (all present in the rootfs — an earlier "missing users" finding was a capture artifact); sshfs/target-specific; D-Bus dependency; odfeeder silent death; execd dispatch stall.
 
 **Decision**: the chroot approach is **abandoned** (user, 2026-12-14); **LXC remains the chosen approach** for the ESET container. The investigation workspace `.opencode/investigations/chroot-odscan-runtime/` was deleted after this lesson was recorded. Distinct from — and unaffected by this abandonment — is the **build chroot** `setup/chroot/chroot-build.sh` (Alpine minirootfs used to build APKs); see `docs/development/building.md`. The separate LXC build constraint (#173) is tracked in `unresolved.md` and above.
+
+---
+
+## Antivirus Engine Capabilities (Appliance Probes, 2026-12-18)
+
+**Verified**: 2026-12-18 on live Saphir appliance (Safecor 4.3.0, Alpine 3.20, ClamAV 1.4.4, ESET Endpoint 9.2, kernel 6.6.116)
+**Source**: `.opencode/investigations/av-engine-capabilities/report.md` + `.opencode/investigations/batch-probe-q12-t7/report.md`
+
+### ESET `odscan` Directory Target (T1, Q12)
+
+**Fact**: ESET `odscan` accepts directory targets (`odscan --analyse-args='-M --ae --bv --nt --scan-files --file-mask *' -A -a /mnt/usbstick/<dir>`) and detects/auto-deletes embedded EICAR (rc=1, log: `objects: 1`, `threat:...is removed`, `cleaned: yes`). Verified twice.
+
+**But**: directory target is ~3.8× slower than file-batch scan (Q12 verified: 50 clean files in 95 ms as batch args vs. 360 ms as directory target; ratio 3.8× for 50 files, 2.9× for 100 files, gap widening with volume).
+
+**Consequence for ADR-0020**: `odscan --dir` is a **safety fallback only** (never lose a file). The primary lot path must remain per-file batch args — the only way to achieve the ~7× scan-time gain that justifies ADR-0020 (measured: 200-file batch ≈380 ms vs. ≈2.6 s sequential).
+
+### ESET `lslog` Mid-Scan Limitations (T3/T4)
+
+**Fact**: `/opt/eset/tmp/lslog` grows during long scans (~248 KiB for a 60 s 100×EICAR scan) but **contains no `Scanning...` line** (verified by grep). Progress is only visible via the QML `statusText`.
+
+**Consequence**: Do not design progress monitoring on lslog. It is unsuitable for mid-scan telemetry.
+
+### ESET `odscan` Exit Codes (Q12, cross-referenced SPH-101)
+
+**Observed**: 
+- rc=1 = threat detected (log line: `infected: ... EICAR-Test-File` or `threat:...is removed`)
+- rc=10 = scan of *damaged/corrupted* archive (`error: archive is damaged or password protected`, `objects: 0`, `cleaned: no`, threat still present on disk)
+
+**Tension with SPH-101**: Code maps rc=10 → `FileClean` (security audit 2026-12-17). However, the probe shows rc=10 can mean *not fully scanned* (damaged archive, threat still present). This is **unresolved** — see `unresolved.md` SPH-101 entry.
+
+### ClamAV Batch vs. Sequential (T7, Q12)
+
+**Fact**: ClamAV batch is ~1.2× faster than sequential, NOT ~7× (T7/Q12 verified):
+- 200 clean files: batch 14.42 s vs. sequential 17.31 s (1.2×)
+- 100-file batch: 7.36 s vs. 7.77 s sequential (1.06×)
+
+**Consequence**: The ~7× gain measured on ESET **must NOT be claimed for ClamAV**. ADR-0020's per-lot throughput gain is real but modest for ClamAV; its main benefits are per-file verdict attribution and abort safety, not wall-clock speed.
+
+### ClamAV `--fdpass` Multi-File Batch (T2)
+
+**Fact**: `clamdscan --fdpass --multiscan --stdout file1 file2 ...` prints one `file: FOUND/OK` line per file. On mixed lots (clean + EICAR): ClamAV flags only the EICAR, all others `OK` (rc=1).
+
+**Consequence**: Full per-file attribution is confirmed. The ADR-0020 per-file verdict design is viable.
+
+### ClamAV Damaged Archive Tolerance (T5)
+
+**Fact**: ClamAV tolerates damaged/corrupted archives gracefully:
+- rc=0 on zero-byte/corrupted/garbage-extension files
+- `Heuristic.Encrypted.Doc.Unwanted` FOUND on password-protected docx
+- Corrupted EICAR (truncated) is still detected
+
+**No crash, no hang.** ClamAV is robust against malformed input.
+
+### ClamAV Abort Safety (T6)
+
+**Fact**: SIGTERM to worker mid-scan of a 300-file lot → clean exit rc=143 in ~3.6 s, no zombie clamd process, no orphaned file handles.
+
+**Consequence**: The bounded-queue + worker-pool abort model is safe. Workers can be terminated cleanly at any point during a lot.
+
+### ClamAV Concurrency (Q12)
+
+**Fact**: 2 concurrent 100-file lots complete in ≈1.5× the time of 1 lot (no linear degradation, no deadlock).
+
+**Consequence**: 2-worker pool is viable for ClamAV. Higher concurrency was not tested.
+
+### `lxc-attach` argv Envelope (T7)
+
+**Fact**: 64 paths × 150 chars ≈ 9.7 KB, 128 paths × 300 chars ≈ 38.4 KB — both succeed (rc=0).
+
+**Envelope**: ~13× margin below the ~512 KB kernel `ARG_MAX` floor.
+
+**Safe lot cap for `lxc-attach` invocation**: ≤64 paths × ≤150 chars (Q12, 64-file lot succeeded). Do NOT raise the lot cap beyond this without re-probing.
+
+### ClamAV File Permissions (Q12)
+
+**Fact**: Root-copied USB files (mode 600, root:root) are unreadable by `clamscan` (user `clam`); `chmod 644` fixes it (`OK` instead of `Can't open file`).
+
+**Consequence**: Any lot file must be world-readable before ClamAV scan. The copy stage must set mode 644 (or ensure `clam` can read the file).
+
+---
+
+## OpenCode Environment / Tooling
+
+**Verified**: 2026-12-18 (this session)
+
+- `rg` is not on PATH on this machine; use the `grep` tool (ripgrep-backed).
+- **Reliable backgrounding on this host**: The Bash tool's `background:true` + `nohup ... &` pattern produced empty logs and never-fired triggers on 2026-12-18. The robust pattern is: host-side `nohup lxc-attach -n <domain> -- sh -c '<script>' > /tmp/<label>.log 2>&1 &` launched from a *foreground* shell command, then poll the log file. Do NOT rely on inner `nohup` inside the attached shell.

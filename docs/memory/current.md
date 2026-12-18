@@ -1,8 +1,32 @@
 # Current Memory — Active Work & Recent Fixes
 
-> **Last updated**: 2026-12-14 (chroot approach abandoned + lesson synthesized; Phase 2 gating recorded for #174; F12 fix #172 still in review)
+> **Last updated**: 2026-12-18 (appliance AV-engine capability probes consolidated: ESET odscan/lslog, ClamAV clamdscan, lxc-attach argv envelope; ADR-0020 line-33 open probes answered; ADR-0020 amendment intentionally NOT applied)
 > **Scope**: Recent verified changes, active issues, and immediate follow-ups.
 > **Rule**: Facts here are verified (code inspection, tests, investigation). Open items live in `unresolved.md`.
+
+## AV Engine Capabilities (appliance probes, 2026-12-18) — Consolidated
+
+**Status**: Two non-destructive appliance investigations completed and consolidated on 2026-12-18. Facts recorded in `lessons-learned.md` (ESET odscan/lslog; ClamAV clamdscan; lxc-attach argv envelope) and `unresolved.md` (ESET license stability; ESET rc-semantics reconciliation pending SPH-101; timing limitations). No source/config/ADR change was made.
+
+**Sources**:
+- `.opencode/investigations/av-engine-capabilities/report.md` — T1–T7 capability probes (saphir-av-eset + saphir-av-clamav DomUs).
+- `.opencode/investigations/batch-probe-q12-t7/report.md` — Q12 ClamAV batch attribution/throughput + T7 lxc-attach argv envelope.
+
+**Key facts (verified on appliance)**:
+- ESET odscan accepts N file paths OR a directory; directory target works (rc=10) but is ~3.8× slower than the 8.45 s / 192-file batch baseline.
+- ESET odscan stdout = JSON header only (~59 bytes); per-file results exist ONLY in ods logs via lslog AFTER scan completion. No mid-scan progress available.
+- ClamAV clamdscan supports `--file-list`, `--multiscan`, `--stdout`, `--no-summary`; rc=0/1/2 (clean/detection/error); per-path attribution confirmed.
+- ClamAV batch is I/O-bound: 64-file batch ~1.2× faster than sequential (no startup amortization like ESET's ~7×). Do NOT claim ClamAV wall-clock speedup.
+- lxc-attach argv envelope: DomU ARG_MAX=131072, container=2097152; safe lot ≤64 paths × ≤150 chars (~9.7 KB, ~13× margin). ADR-0020 lot≤64 assumption validated.
+- ClamAV tolerates damaged archives (rc=0); ESET signals them (rc=10) → consensus (infected if ANY engine flags) preserved.
+- Permissions: root-copied files (0750 root:root) → ClamAV "Access denied" rc=2; chmod 644 fixes. USB product files (0770 1002:safecor) are readable. Test corpora must be chmod 644.
+- Reliable backgrounding: host-side `nohup lxc-attach ... &` (inner nohup does NOT survive).
+
+**ADR-0020 line-33 open probes** (ClamAV attribution, T7 ARG_MAX envelope): ANSWERED; amendment pending user validation (do NOT apply without user confirmation).
+
+**Contradiction flagged (not resolved)**: The existing security audit (SPH-101) and `_eea_antivirus_controller.py` map odscan **rc=10 → FileClean** ("incomplete scan"). The new probes observed rc=10 on directory targets with NotScanned objects and on damaged archives, and observed **rc=1** for EICAR detection with auto-clean ("Cleaned by deleting"). The audit's Q-A1 open item ("confirm rc=10 = incomplete and rc=1 = malware") is partially addressed: rc=1 IS observed as a detection signal; rc=10 is still ambiguous (could be incomplete OR not-scanned-damaged). This tension is recorded in `unresolved.md` and must be reconciled before any SPH-101 remediation; it is NOT silently overwritten.
+
+---
 
 ## Issue #171 — ESET Container Lazy Start (RESOLVED)
 

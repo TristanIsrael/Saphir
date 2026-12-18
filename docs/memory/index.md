@@ -23,4 +23,5 @@
 | Migration plan (v2) | [`../plans/migration-safecor-v2.md`](../plans/migration-safecor-v2.md) |
 | Project status & backlog | [`../project-status.md`](../project-status.md) |
 | Security model | [`../security/security-model.md`](../security/security-model.md) |
+| Security audit (SPH-101, SPH-201/202) | [`../security/audits/security-2026-12-09/`](../security/audits/security-2026-12-09/) |
 | Investigation artifacts | `.opencode/investigations/` (referenced by path only) |

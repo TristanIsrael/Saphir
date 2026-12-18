@@ -161,3 +161,62 @@
 
 **Note on `building.md` §2.3 (RESOLVED 2026-12-14, coordinator — item closed, kept for traceability)**: The flagged discrepancy (authoritative build docs claiming `saphir-container-eset` builds in the privileged local-dev Docker container vs. the investigation finding) does not exist in any committed document: §2.3 is not in HEAD; it is part of the uncommitted working-tree diff of the in-progress #173 workstream. The working-tree §2.3 already carries the validated constraint warning (clone3 ENOSYS on Docker Desktop macOS; build on a regular Linux VM) and cross-references `lessons-learned.md`. Coordinator also corrected the evidence line (deleted `lxc-start-docker/` workspace no longer cited) and the §4.4 cross-reference anchor in that uncommitted text. Commit pending with #173. No open documentation action remains.
 
+---
+
+## SPH-101 — ESET rc=10 Semantics (OPEN — CONTRADICTION)
+
+**Source**: Security audit 2026-12-17 (finding SPH-101); appliance probe 2026-12-18 (`.opencode/investigations/av-engine-capabilities/report.md` T5)
+**Status**: Unresolved — code maps rc=10 → `FileClean`, but probes show rc=10 can mean *not fully scanned*
+**Code location**: `python/libsaphir/src/libsaphir/_eea_antivirus_controller.py` L243-262 (rc handling)
+
+**Audit finding (SPH-101)**: The security audit of 2026-12-17 flags that the EEA controller maps ESET `odscan` rc=10 to `FileClean` verdict. The audit's Q-A1 open item asks to "confirm rc=10 = incomplete and rc=1 = malware" — this remains open.
+
+**Probe observation (2026-12-18)**: rc=10 was observed on:
+1. **Directory targets with damaged archives**: `odscan --dir <path>` returns rc=10 when a file is damaged/corrupted (`error: archive is damaged or password protected`, `objects: 0`, `cleaned: no`, threat still present on disk).
+2. **Damaged archive file targets**: `odscan <corrupted-file>` returns rc=10 with the same log pattern.
+
+**Tension**: The audit implies rc=10 = "scan incomplete" (a file that could not be fully scanned). The code maps rc=10 → `FileClean` (a positive verdict that the file is clean). If rc=10 actually means "not scanned" (damaged archive, threat might be present), mapping it to `FileClean` is a **false negative** — a security risk.
+
+**Observed rc=1 behavior**: rc=1 was observed on EICAR detection with auto-clean (`threat:...is removed`, `cleaned: yes`). This aligns with the audit's expectation (rc=1 = malware).
+
+**Unresolved questions**:
+1. Does rc=10 **always** mean "scan incomplete" (cannot trust the file), or does it sometimes mean "threat detected but archive too damaged to clean"?
+2. What is the correct verdict for rc=10: `FileClean`, `FileInfected`, or a new `FileIncomplete` / `FileError` verdict?
+3. If rc=10 means "not scanned," what should the GUI display to the user? What happens to the file in the copy stage?
+
+**Validation required**:
+- Controlled appliance testing: scan a known-EICAR file that is intentionally corrupted (truncated, password-protected) → observe rc + log + disk state after scan.
+- Review ESET documentation (or query ESET support) for the official semantics of `odscan` exit codes.
+- Decide on the correct verdict mapping (code change required if rc=10 ≠ `FileClean`).
+
+**Blocking**: This contradiction must be resolved **before** any SPH-101 remediation or ADR-0020 implementation that relies on ESET verdicts. Do NOT proceed with code changes until the semantics are confirmed.
+
+**Related**: ADR-0020 (lot-based batch analysis) assumes reliable per-file verdicts from `odscan`. If rc=10 is ambiguous, the verdict-aggregation logic must handle it conservatively.
+
+---
+
+## ADR-0020 Open Probes — ANSWERED (PENDING AMENDMENT)
+
+**Source**: `.opencode/investigations/av-engine-capabilities/report.md` (T1–T7) + `.opencode/investigations/batch-probe-q12-t7/report.md` (Q12)
+**Status**: All open probes referenced in ADR-0020 line 33 are now answered; amendment to ADR-0020 pending user validation
+**Date answered**: 2026-12-18
+
+**Probes answered**:
+1. **ClamAV attribution (T2)**: `clamdscan --fdpass --multiscan --stdout` prints one `file: FOUND/OK` line per file → full per-file attribution confirmed. ADR-0020's per-file verdict design is viable.
+2. **T7 ARG_MAX envelope**: `lxc-attach` argv tested up to 64 paths × 150 chars (9.7 KB) and 128 paths × 300 chars (38.4 KB) → both succeed with ~13× margin below the ~512 KB kernel `ARG_MAX` floor. **Safe lot cap: ≤64 paths × ≤150 chars.**
+3. **ESET batch speedup (Q12)**: 200-file batch ≈380 ms vs. ≈2.6 s sequential (~7× gain) → confirms the primary justification for ADR-0020.
+4. **ClamAV batch speedup (T7/Q12)**: 200-file batch 14.42 s vs. sequential 17.31 s (~1.2× gain) → **NOT ~7×**; ClamAV's batch benefit is modest. ADR-0020's value for ClamAV is attribution + abort safety, not wall-clock speed.
+
+**Amendment required**: ADR-0020 line 33 references "open probes" that are now answered. The ADR should be amended to:
+- Update the probe references to cite the completed investigations.
+- Add the measured performance numbers (ESET ~7×, ClamAV ~1.2×).
+- Document the safe lot cap (≤64 paths × ≤150 chars).
+- Clarify that the per-file verdict design is viable for both ClamAV and ESET (attribution verified).
+
+**Pending user validation**: Do NOT apply the amendment until the user confirms the findings and approves the ADR update.
+
+**Related investigation reports**:
+- `.opencode/investigations/av-engine-capabilities/report.md` (T1–T7)
+- `.opencode/investigations/batch-probe-q12-t7/report.md` (Q12)
+- Consolidated facts in `lessons-learned.md` §"Antivirus Engine Capabilities"
+
