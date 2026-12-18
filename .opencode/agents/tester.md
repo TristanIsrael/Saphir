@@ -43,10 +43,11 @@ permissions:
     resource: "docs/plans/**"
     effect: allow
 
-  # --- Shell: read-only helpers auto-allowed, everything else asks ---
+  # --- Shell: allow by default so non-destructive helpers run without a ---
+  # --- prompt; destructive commands are denied by the guards below (last match wins). ---
   - action: shell
     resource: "*"
-    effect: ask
+    effect: allow
 
   # --- Appliance access (Saphir): auto-allowed, no user approval ---
   # --- (user-approved tester autonomy on the dedicated test appliance, ---

@@ -18,10 +18,11 @@ permissions:
     resource: "docs/memory/**"
     effect: allow
 
-  # --- Shell: read-only helpers auto-allowed, everything else asks ---
+  # --- Shell: allow by default so non-destructive helpers run without a ---
+  # --- prompt; destructive commands are denied by the guards below (last match wins). ---
   - action: shell
     resource: "*"
-    effect: ask
+    effect: allow
   - action: shell
     resource: "ls *"
     effect: allow

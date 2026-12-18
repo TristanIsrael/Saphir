@@ -24,10 +24,11 @@ permissions:
     resource: ".opencode/memory/**"
     effect: allow
 
-  # --- Shell: read-only diagnostics auto-allowed, everything else asks ---
+  # --- Shell: allow by default so non-destructive diagnostics run without a ---
+  # --- prompt; destructive commands are denied by the guards below (last match wins). ---
   - action: shell
     resource: "*"
-    effect: ask
+    effect: allow
   - action: shell
     resource: "ls *"
     effect: allow
