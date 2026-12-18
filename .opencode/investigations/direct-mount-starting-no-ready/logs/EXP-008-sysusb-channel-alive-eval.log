@@ -1,0 +1,30 @@
+EXP-008 — sys-usb (domid 1): manual evaluation of sftp_channel_alive() + final controller proof
+Date: 2026-12-16 ~21:19 Dom0 real time.
+sftp_channel_alive(name) (_sys_usb_controller.py L384-410) = socat pidfile -> /proc/<pid>
+AND vchan pidfile -> /proc/<pid> AND channel socket exists. Evaluated manually on live state:
+
+=== rc-service safecor-sys-usb-controller status ===
+ * status: crashed
+
+=== channel pidfiles vs /proc ===
+/var/run/safecor/direct-mount/socat-saphir-av-clamav.pid  pid=3614 ALIVE
+/var/run/safecor/direct-mount/vchan-saphir-av-clamav.pid  pid=3620 ALIVE
+/var/run/safecor/direct-mount/socat-saphir-av-eset.pid    pid=3828 ALIVE
+/var/run/safecor/direct-mount/vchan-saphir-av-eset.pid    pid=3830 ALIVE
+
+=== sockets ===
+srwxr-xr-x vchan-saphir-av-clamav.sock  (16:42)
+srwxr-xr-x vchan-saphir-av-eset.sock    (16:42)
+
+=== xenstore vchan nodes (from Dom0, prior session) ===
+ring-ref + event-channel established for both clamav/eset sftp vchans.
+
+=== controller final proof ===
+pidfile /var/run/safecor-sys-usb-controller.pid = 2631
+/proc/2631 ABSENT -> CONTROLLER DEAD (definitive)
+
+Conclusion (Q2 closed at LIVE level):
+- sftp_channel_alive() = TRUE for BOTH channels: infrastructure (socat+vchan x2, sockets,
+  xenstore nodes) is ALIVE but ORPHANED — the only supervisor that would use it died with the
+  controller. No reconcile loop, no respawn => permanent stall.
+- Controller verdict: DEAD, NOT HUNG (pidfile-vs-/proc + openrc "crashed" + MQTT disconnect).

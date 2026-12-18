@@ -1,0 +1,65 @@
+T6 BOOT 5 EVIDENCE — safecor-sys-usb 2.0-r6 (zram fix)
+=====================================================================
+Date: 2026-12-17. Domain sys-usb domid 10 -> 11.
+Full console capture: boot5-full.log (70341 chars, saved alongside).
+
+TIMELINE (Dom0 UTC unless noted)
+- 16:52:54  xl reboot issued.
+- 16:53:36  reboot-domain.sh returned rc=0, domid 11, xenstore updated.
+- DomU controller log: "16:53:43 sys-usb controller started (pid 2416)".
+- DomU dmesg zram at t=6.91-6.93 s.
+- 16:53:50  DomU: "All SFTP channels are alive — component READY" /
+  "Direct USB mount component state -> ready".
+- 17:53:50 (Dom0 local CET) messages.log: DMM state "ready".
+=> reboot-start to DMM ready: 56 s. Controller start ~= kernel t+7 s
+   (uptime 85.71 s at 16:55:02 -> kernel t=0 ~16:53:36).
+
+BOOT WATCH (ring-buffer replay in capture)
+- (122/122) Installing safecor-sys-usb (2.0-r6); post-install executed;
+  "Starting Safecor sys-usb controller ... [ ok ]".
+- Counts on full capture: 'invoked oom-killer' 0; 'Out of memory' 0;
+  'WARNING: lz4' 0; 'min_free_kbytes =' 0; 'my_config timeout' 0.
+
+POST-BOOT CHECKS
+- vm.min_free_kbytes: 2520 (default; NOT 102400)
+- /proc/swaps: /dev/zram0 partition 204796 used 0 priority 100
+- MemFree 81744 kB, MemAvailable 164372 kB
+- SwapTotal 204796 kB, SwapFree 204796 kB, SwapCached 0 kB
+- zram0 comp_algorithm: lzo-rle lzo [lz4] zstd (lz4 ACTIVE)
+- zram0 disksize 209715200; mm_stat 4096 63 20480 0 ... (lz4 working)
+- vmstat: oom_kill 0, allocstall_normal 0, pgscan_direct 0,
+  pgsteal_kswapd 0
+- dmesg OOM grep: EMPTY
+- dmesg zram:
+    [    6.905841] zram: Added device: zram0
+    [    6.926212] zram0: detected capacity change from 0 to 409600
+    [    6.930022] Adding 204796k swap on /dev/zram0. Priority:100
+                 extents:1 across:204796k SS
+- uptime at check: 85.71 s; load 0.55
+- rc-service safecor-sys-usb-controller status: started
+- cores/: EMPTY
+
+DIRECT-MOUNT.LOG (DomU) — ANOMALY A2 (transient, self-healed)
+  16:53:44 Starting the SFTP channel for saphir-av-clamav (domid 3, mode ro)
+  16:53:44 Direct_mount domains determined: [saphir-av-clamav, saphir-av-eset]
+  16:53:44 Channel for saphir-av-clamav is dead (domid 3), restarting
+  16:53:47 Starting the SFTP channel for saphir-av-clamav failed
+           (liveness verification)
+  16:53:47 Starting the SFTP channel for saphir-av-eset (domid 4, mode ro)
+  16:53:48 Channel for saphir-av-clamav restarted successfully (domid 3)
+  16:53:48 Missing channel for saphir-av-eset (domid 4), starting
+  16:53:49 Starting the SFTP channel for saphir-av-eset failed
+           (liveness verification)
+  16:53:49 SFTP channel start completed with failures: saphir-av-clamav,
+           saphir-av-eset — component stays STARTING
+  16:53:50 Channel for saphir-av-eset started (domid 4)
+  16:53:50 All SFTP channels are alive — component READY
+  16:53:50 Direct USB mount component state -> ready
+  => Same class as boot 2: initial liveness-verification failures while
+     peer DomUs' channels not yet up; supervisor retried; READY 3 s
+     later. Not memory-related (no OOM/allocstall), not r6-specific.
+
+DOM0 messages.log DMM sequence:
+  17:53:43 "starting" -> 17:53:45 "starting" -> 17:53:50 "ready"
+
+VERDICT BOOT 5: PASS (with transient A2, self-healed, non-r6)

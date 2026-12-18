@@ -1,0 +1,36 @@
+EXP-011 — Dom0 baseline (read-only) — 2026-12-16 23:34 CET
+Cmd: ssh admin@saphir 'sudo xl list; cat /proc/sys/vm/min_free_kbytes; cat /proc/cmdline; grep -E "MemTotal|MemFree|MemAvailable|Shmem|Cached|Slab|SReclaimable|SUnreclaim" /proc/meminfo'
+Exit: 0
+
+=== xl list ===
+Name                                        ID   Mem VCPUs      State    Time(s)
+Domain-0                                     0   512     2     r-----    9531.4
+saphir-gui                                   2  1184     2     -b----    3839.7
+saphir-av-clamav                             3  2999     8     -b----    413.4
+saphir-av-eset                                4  2099     8     -b----    400.3
+sys-usb                                      6   511     2     -b----    36.6
+
+=== Dom0 min_free_kbytes ===
+2425
+
+=== Dom0 cmdline ===
+placeholder root=UUID=3b33e23c-b51f-490b-9e39-16e180b0cda2 ro fbcon=rotate:3 kernel.dmesg_restrict=1 ... debug=on
+(no min_free_kbytes in Dom0 cmdline)
+
+=== Dom0 meminfo ===
+MemTotal:         393360 kB
+MemFree:            6480 kB
+MemAvailable:       33884 kB
+Cached:             60864 kB
+SwapCached:         11384 kB
+Shmem:              33168 kB
+Slab:              166668 kB
+SReclaimable:        9988 kB
+SUnreclaim:        156680 kB
+
+Observations:
+- sys-usb domid 6, Mem=511MB, 2 vcpus, CPU time only 36.6s (rebooted during T4 tests).
+- Dom0 min_free_kbytes = 2425 kB (kernel default for ~512MB, formula-driven). NOT 102400.
+  => The 102400 value is sys-usb DomU specific (set by safecor-sys-usb post-install, issue #174).
+- Dom0 itself: MemTotal 393MB, MemAvailable 33MB, SUnreclaim slab 156MB — Dom0 also tight but
+  not OOM (no oom reported on Dom0).

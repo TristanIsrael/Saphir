@@ -1,0 +1,100 @@
+root
+-sh: root: not found
+saphir-av-eset:~# 
+saphir-av-eset:~# [6necho -n 'IyEvYmluL3NoCiMgVDE6IEVTRVQgb2RzY2FuIHdpdGggRElSRUNUT
+1JZIHRhcmdldCArIG5lZ2F0aXZlIHRlc3QgKyBwcm9maWxlcwpEPS9tZWRpYS91c2IvRUFTWVJPTVMvY
+W1pZ2EKTD0vdG1wL3QxZGlyCm1rZGlyIC1wICRMCk5PVygpIHsgYXdrICd7cHJpbnQgJDF9JyAvcHJvY
+y91cHRpbWU7IH0KCmVjaG8gIj09PSBUMS4xIERJUkVDVE9SWSBTQ0FOID09PSIKUz0kKE5PVykKbHhjL
+WF0dGFj' > /tmp/t1.sh.b64
+saphir-av-eset:~# [6necho -n 'aCAtbiBzYXBoaXItY29udGFpbmVyLWVzZXQgLS0gL29wdC9lc2V0L
+2VlYS9iaW4vb2RzY2FuIC1zIC0tcHJvZmlsZT0iQEluLWRlcHRoIHNjYW4iIC0tc2hvdy1zY2FuLWluZ
+m8gIiREIiA+ICRML3NjYW4ub3V0IDI+ICRML3NjYW4uZXJyClJDPSQ/Ck09JChOT1cpCmVjaG8gIkRJU
+l9SQz0kUkMgVDA9JFMgVDE9JE0iCmVjaG8gIi0tLSBTVERPVVQgLS0tIgpjYXQgJEwvc2Nhbi5vdXQKZ
+WNobyAi' >> /tmp/t1.sh.b64
+saphir-av-eset:~# [6necho -n 'LS0tIFNUREVSUiAtLS0iCmNhdCAkTC9zY2FuLmVycgpMT0c9JChzZ
+WQgLW4gJ3MvLioibG9nX25hbWUiOiJcKFteIl0qXCkiLiovXDEvcCcgJEwvc2Nhbi5vdXQgfCBoZWFkI
+C0xKQplY2hvICJMT0c9JExPRyIKCmVjaG8gIj09PSBUMS4yIFNFU1NJT04gUVVFUklFUyA9PT0iCmlmI
+FsgLW4gIiRMT0ciIF07IHRoZW4KICBzbGVlcCAyCiAgZWNobyAiLS0tIG9kcy1kZXRhaWxzIC0tLSIKI
+CBseGMt' >> /tmp/t1.sh.b64
+saphir-av-eset:~# [6necho -n 'YXR0YWNoIC1uIHNhcGhpci1jb250YWluZXItZXNldCAtLSAvb3B0L
+2VzZXQvZWVhL3NiaW4vbHNsb2cgLS1vZHMtZGV0YWlscz0kTE9HIDI+JjEKICBlY2hvICItLS0gb2RzL
+WV2ZW50cyBDU1YgaGVhZCAtLS0iCiAgbHhjLWF0dGFjaCAtbiBzYXBoaXItY29udGFpbmVyLWVzZXQgL
+S0gL29wdC9lc2V0L2VlYS9zYmluL2xzbG9nIC1jIC0tb2RzLWV2ZW50cz0kTE9HIDI+JjEgfCBoZWFkI
+C04CiAg' >> /tmp/t1.sh.b64
+saphir-av-eset:~# [6necho -n 'ZWNobyAiLS0tIG9kcy1ldmVudHMgbGluZSBjb3VudCAtLS0iCiAgb
+HhjLWF0dGFjaCAtbiBzYXBoaXItY29udGFpbmVyLWVzZXQgLS0gL29wdC9lc2V0L2VlYS9zYmluL2xzb
+G9nIC1jIC0tb2RzLWV2ZW50cz0kTE9HIDI+JjEgfCB3YyAtbAogIGVjaG8gIi0tLSBvZHMtbm90c2Nhb
+m5lZCBDU1YgaGVhZCAtLS0iCiAgbHhjLWF0dGFjaCAtbiBzYXBoaXItY29udGFpbmVyLWVzZXQgLS0gL
+29wdC9l' >> /tmp/t1.sh.b64
+saphir-av-eset:~# [6necho -n 'c2V0L2VlYS9zYmluL2xzbG9nIC1jIC0tb2RzLW5vdHNjYW5uZWQ9J
+ExPRyAyPiYxIHwgaGVhZCAtOAogIGVjaG8gIi0tLSBvZHMtbm90c2Nhbm5lZCBsaW5lIGNvdW50IC0tL
+SIKICBseGMtYXR0YWNoIC1uIHNhcGhpci1jb250YWluZXItZXNldCAtLSAvb3B0L2VzZXQvZWVhL3Nia
+W4vbHNsb2cgLWMgLS1vZHMtbm90c2Nhbm5lZD0kTE9HIDI+JjEgfCB3YyAtbAplbHNlCiAgZWNobyAiT
+k8gTE9H' >> /tmp/t1.sh.b64
+saphir-av-eset:~# [6necho -n 'IE5BTUUgLSBza2lwcGluZyBzZXNzaW9uIHF1ZXJpZXMiCmZpCgplY
+2hvICI9PT0gVDEuNCBORUdBVElWRTogTk9ORVhJU1RFTlQgUEFUSCA9PT0iClM9JChOT1cpCmx4Yy1hd
+HRhY2ggLW4gc2FwaGlyLWNvbnRhaW5lci1lc2V0IC0tIC9vcHQvZXNldC9lZWEvYmluL29kc2NhbiAtc
+yAtLXByb2ZpbGU9IkBJbi1kZXB0aCBzY2FuIiAtLXNob3ctc2Nhbi1pbmZvIC9tZWRpYS91c2IvRUFTW
+VJPTVMv' >> /tmp/t1.sh.b64
+saphir-av-eset:~# [6necho -n 'bm9fc3VjaF9kaXJfeHl6ID4gJEwvbmVnLm91dCAyPiAkTC9uZWcuZ
+XJyClJDPSQ/Ck09JChOT1cpCmVjaG8gIk5FR19SQz0kUkMgVDA9JFMgVDE9JE0iCmVjaG8gIi0tLSBOR
+UcgU1RET1VUIC0tLSIKY2F0ICRML25lZy5vdXQKZWNobyAiLS0tIE5FRyBTVERFUlIgLS0tIgpjYXQgJ
+EwvbmVnLmVycgoKZWNobyAiPT09IFQxLjUgUFJPRklMRVMgPT09IgpseGMtYXR0YWNoIC1uIHNhcGhpc
+i1jb250' >> /tmp/t1.sh.b64
+saphir-av-eset:~# [6necho -n 'YWluZXItZXNldCAtLSAvb3B0L2VzZXQvZWVhL2Jpbi9vZHNjYW4gL
+S1saXN0LXByb2ZpbGVzIDI+JjEKCmVjaG8gIlQxLURPTkUi' >> /tmp/t1.sh.b64
+saphir-av-eset:~# [6nbase64 -d /tmp/t1.sh.b64 > /tmp/t1.sh && chmod +x /tmp/t1.sh &
+& sh -n /tmp/t1.sh && echo DEPLOY-OK
+DEPLOY-OK
+saphir-av-eset:~# [6nsh /tmp/t1.sh 2>&1 | tee /tmp/t1.sh.log
+=== T1.1 DIRECTORY SCAN ===
+DIR_RC=10 T0=60377.32 T1=60410.10
+--- STDOUT ---
+{
+ "type":0,
+ "session_id":1801,
+ "log_name":"ndlv3scpE"
+}
+--- STDERR ---
+LOG=ndlv3scpE
+=== T1.2 SESSION QUERIES ===
+--- ods-details ---
+Triggered by: root[0m
+Time started: 12/18/26 13:11:46[0m
+Time of completion: 12/18/26 13:12:18[0m
+Duration: 00:00:32[0m
+Scanned targets: /media/usb/EASYROMS/amiga[0m
+Detections occurred: 0[0m
+Cleaned: 0[0m
+Not scanned: 3[0m
+Scanned: 1306[0m
+--- ods-events CSV head ---
+Time detected,Object URI,Detection,Detection Type,Action
+12/18/26 13:11:46,file:///media/usb/EASYROMS/amiga/Advanced Dungeons & Dragons - DragonStrike - DragonLance Dragon Combat Simulator (USA) (v1.0).zip,,,Unable to scan - damaged or encrypted content
+12/18/26 13:11:46,eset.archive:file:///media/usb/EASYROMS/amiga/Advanced Dungeons & Dragons - DragonStrike - DragonLance Dragon Combat Simulator (USA) (v1.0).zip/Advanced Dungeons & Dragons - DragonStrike - DragonLance Dragon Combat Simulator (USA) (v1.0) (Disk 2).ipf,,,Unable to scan - damaged or encrypted content
+12/18/26 13:11:49,file:///media/usb/EASYROMS/amiga/Deja Vu - A Nightmare Comes True! (USA).zip,,,Unable to scan - damaged or encrypted content
+12/18/26 13:11:49,eset.archive:file:///media/usb/EASYROMS/amiga/Deja Vu - A Nightmare Comes True! (USA).zip/Deja Vu - A Nightmare Comes True! (USA).ipf,,,Unable to scan - damaged or encrypted content
+12/18/26 13:11:50,file:///media/usb/EASYROMS/amiga/Hare Raising Havoc (USA).zip,,,Unable to scan - damaged or encrypted content
+12/18/26 13:11:50,eset.archive:file:///media/usb/EASYROMS/amiga/Hare Raising Havoc (USA).zip/Hare Raising Havoc (USA) (Disk 3).ipf,,,Unable to scan - damaged or encrypted content
+--- ods-events line count ---
+7
+--- ods-notscanned CSV head ---
+Object URI,Reason
+file:///media/usb/EASYROMS/amiga/Advanced Dungeons & Dragons - DragonStrike - DragonLance Dragon Combat Simulator (USA) (v1.0).zip,Archive damaged - the file could not be extracted.
+eset.archive:file:///media/usb/EASYROMS/amiga/Advanced Dungeons & Dragons - DragonStrike - DragonLance Dragon Combat Simulator (USA) (v1.0).zip/Advanced Dungeons & Dragons - DragonStrike - DragonLance Dragon Combat Simulator (USA) (v1.0) (Disk 2).ipf,Archive damaged - the file could not be extracted.
+file:///media/usb/EASYROMS/amiga/Deja Vu - A Nightmare Comes True! (USA).zip,Archive damaged - the file could not be extracted.
+eset.archive:file:///media/usb/EASYROMS/amiga/Deja Vu - A Nightmare Comes True! (USA).zip/Deja Vu - A Nightmare Comes True! (USA).ipf,Archive damaged - the file could not be extracted.
+file:///media/usb/EASYROMS/amiga/Hare Raising Havoc (USA).zip,Archive damaged - the file could not be extracted.
+eset.archive:file:///media/usb/EASYROMS/amiga/Hare Raising Havoc (USA).zip/Hare Raising Havoc (USA) (Disk 3).ipf,Archive damaged - the file could not be extracted.
+--- ods-notscanned line count ---
+7
+=== T1.4 NEGATIVE: NONEXISTENT PATH ===
+NEG_RC=100 T0=60412.69 T1=60412.81
+--- NEG STDOUT ---
+--- NEG STDERR ---
+ESET Endpoint Antivirus Error: Cannot process data into canonical form /media/usb/EASYROMS/no_such_dir_xyz: No such file or directory
+=== T1.5 PROFILES ===
+@In-depth scan
+@Smart scan
+T1-DONE
+saphir-av-eset:~# [6n

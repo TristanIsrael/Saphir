@@ -1,0 +1,55 @@
+# EXP-012 — sys-usb DomU (domid 6): live meminfo + per-process RSS + vm watermark sysctls
+# Method: console_probe2.py via Dom0 SSH (root, no password). Read-only.
+# Context: appliance currently in post-OOM state (sys-usb-controller already killed).
+#          Top RSS entries "sort"/"awk"/"sh" are the probe's own transient commands.
+# Date: Dec 16 (DomU clock skewed ~1h; use Dom0 boot offsets only).
+
+## CMD[1] grep -E "MemTotal|MemFree|MemAvailable|^Shmem|^Slab|SReclaimable|SUnreclaim|^Cached|Buffers|Active(anon)|Inactive(anon)|SwapTotal|Committed_AS" /proc/meminfo
+MemTotal:         411688 kB
+MemFree:          105288 kB
+MemAvailable:          0 kB
+Buffers:            3076 kB
+Cached:           122004 kB
+Active(anon):      17908 kB
+Inactive(anon):   130700 kB
+SwapTotal:             0 kB
+Shmem:            121604 kB
+Slab:              23496 kB
+SReclaimable:       5096 kB
+SUnreclaim:        (truncated in capture; see notes ~18MB)
+# KEY: MemFree=105MB but MemAvailable=0 kB  -> the 100MB min_free_kbytes watermark
+#      reserves nearly all free RAM; no swap to absorb pressure.
+
+## CMD[0] awk "/^Name:/{n=\$2} /^VmRSS:/{print \$2, n}" /proc/[0-9]*/status | sort -rn | head -22
+# (values in kB; live post-OOM state — controller already dead)
+28844 python3
+6632  mosquitto
+2780  sort            <- probe artifact
+2728  udevd
+2580  socat
+2552  socat
+2484  socat
+2476  socat
+1432  socat
+1336  sh              <- probe artifact
+1084  sh
+1068  vchan-socket-pr
+1028  awk             <- probe artifact
+1020  vchan-socket-pr
+1016  vchan-socket-pr
+1000  syslogd
+968   vchan-socket-pr
+968   login
+960   getty
+940   vchan-socket-pr
+916   init
+872   getty
+
+## CMD[3] cat /proc/sys/vm/{min_free_kbytes,watermark_scale_factor,watermark_boost_factor,vfs_cache_pressure,compaction_proactiveness}
+min_free_kbytes        = 102400
+watermark_scale_factor = 10
+watermark_boost_factor = 15000
+vfs_cache_pressure     = 200
+compaction_proactiveness = 100
+# min_free_kbytes=102400 == 100MB == ~25% of the 402MB guest. Dom0 value is 2425 (kernel default).
+# watermark_scale_factor=10 (default) -> low/high watermarks sit ~4%/8% above min_free.

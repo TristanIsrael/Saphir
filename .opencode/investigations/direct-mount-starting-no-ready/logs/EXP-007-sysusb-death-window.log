@@ -1,0 +1,50 @@
+EXP-007 — sys-usb (domid 1): death-window forensics
+Date: 2026-12-16 ~21:15-21:17 Dom0 real time. DomU clock skew ~1h (DomU 16:42 = Dom0 17:42).
+
+=== /var/log/safecor/direct-mount.log (controller channel-lifecycle log, 423B, COMPLETE) ===
+2026-12-16 16:41:57 Starting the SFTP channel for saphir-av-clamav (domid 3, mode ro)
+2026-12-16 16:41:57 Direct_mount domains determined: ['saphir-av-clamav', 'saphir-av-eset']
+2026-12-16 16:41:57 Channel for saphir-av-clamav is dead (domid 3), restarting
+2026-12-16 16:42:01 Starting the SFTP channel for saphir-av-eset (domid 4, mode ro)
+2026-12-16 16:42:01 Channel for saphir-av-clamav restarted successfully (domid 3)
+(EOF — NO "eset ... restarted successfully" line ever written)
+
+=== /var/log/messages window 16:42 (all non-auth lines) ===
+Dec 16 16:42:00 daemon.debug start-stop-daemon[3352]: Will stop PID 3343
+Dec 16 16:42:00 daemon.debug start-stop-daemon[3352]: Sending signal 15 to PID 3343
+Dec 16 16:42:00 daemon.debug start-stop-daemon[3360]: Will stop PID 3347
+Dec 16 16:42:00 daemon.debug start-stop-daemon[3360]: Sending signal 15 to PID 3347
+Dec 16 16:42:03 daemon.notice mosquitto[2535]: Client sys-usb [/var/run/safecor/mqtt.sock:0]
+  disconnected: connection closed by client.
+(===END OF 16:42 WINDOW=== — nothing else; NO "Will stop PID 2631"; no controller exit trace)
+
+=== /var/log/messages window 16:41 (key lines) ===
+16:41:53-54 setup-vchan: mosquitto started, vchan clients started, setup complete
+16:41:54 WARNING: setup-vchan has already been started   (double-start marker)
+16:41:56 Safecor/MQTT-client[2631]: Starting MQTT client sys-usb / Connected
+16:41:56 Safecor/Input Daemon[2631]: Starting input daemon (thread of PID 2631 = controller)
+16:41:59 Safecor/MQTT-client[3081]: direct-mount-manager connected ... Disconnected (+1s,
+         normal "not enabled for this domain, exiting" — sys-usb does not mount USB)
+16:42:00 vchan-saphir-av-clamav.log: "socat[3343] W exiting on signal 15"
+
+=== PID identification ===
+3343/3347 = FIRST-TENTATIVE clamav channel procs (killed 16:42:00 by controller restart logic;
+  matches vchan log "exiting on signal 15"). Current clamav procs = 3614/3620 (16:42).
+NO trace anywhere of PID 2631 (controller) being signalled.
+
+=== /var/log/messages other logs ===
+/var/log: only messages; /var/log/safecor: direct-mount.log + udev.log only.
+NO controller-specific log file (initd: stdout/stderr of controller DISCARDED).
+
+=== dmesg OOM/segfault (domid 1) ===
+No matches (only a boot-time Call Trace at ~0.91s, unrelated).
+
+Interpretation:
+- Controller 2631 died SILENTLY between 16:42:01.763 (last lifecycle line, clamav restart OK)
+  and 16:42:03 (MQTT disconnect), DURING the eset channel start phase (3828/3830 spawned at
+  16:42 but the "eset restarted successfully" line was never written).
+- No OOM, no segfault, no external SIGTERM on 2631, no core dump. stderr discarded by initd
+  => traceback lost. Most probable: unhandled exception in the eset channel-start flow
+  (PROBABLE, not confirmed — the only definitive fact is "died silently during eset start").
+- Input Daemon is a thread of 2631 (same PID) => died with the controller.
+- No supervisor/respawn exists (post-install starts once; openrc leaves status=crashed).

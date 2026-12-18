@@ -1,0 +1,62 @@
+T6 BOOT 4 EVIDENCE — safecor-sys-usb 2.0-r6 (zram fix)
+=====================================================================
+Date: 2026-12-17. Domain sys-usb domid 9 -> 10.
+Full console capture: boot4-full.log (68069 chars, saved alongside).
+
+TIMELINE (Dom0 UTC unless noted)
+- 16:50:03  xl reboot issued.
+- 16:50:45  reboot-domain.sh returned rc=0, domid 10, xenstore updated.
+- DomU controller log: "16:50:56 sys-usb controller started (pid 2650)".
+- DomU dmesg zram at t=10.02-10.05 s.
+- 16:52:07  DomU: "All SFTP channels are alive — component READY" /
+  "Direct USB mount component state -> ready".
+- 17:52:07 (Dom0 local CET) messages.log: DMM state "ready".
+=> reboot-start to DMM ready: 124 s (vs 56-59 s in boots 1-3; see
+   anomaly A1 below — my_config query retries delayed topology
+   discovery, NOT an r6 issue).
+
+BOOT WATCH (ring-buffer replay in capture)
+- (122/122) Installing safecor-sys-usb (2.0-r6); post-install executed;
+  "Starting Safecor sys-usb controller ... [ ok ]".
+- Counts on full capture: 'invoked oom-killer' 0; 'Out of memory' 0;
+  'WARNING: lz4' 0; 'min_free_kbytes =' 0.
+
+POST-BOOT CHECKS
+- vm.min_free_kbytes: 2520 (default; NOT 102400)
+- /proc/swaps: /dev/zram0 partition 204796 used 0 priority 100
+- MemFree 68596 kB, MemAvailable 150204 kB
+- SwapTotal 204796 kB, SwapFree 204796 kB, SwapCached 0 kB
+- zram0 comp_algorithm: lzo-rle lzo [lz4] zstd (lz4 ACTIVE)
+- zram0 disksize 209715200; mm_stat 4096 63 20480 0 ... (lz4 working)
+- vmstat: oom_kill 0, allocstall_normal 0, pgscan_direct 0,
+  pgsteal_kswapd 0
+- dmesg OOM grep: EMPTY
+- dmesg zram:
+    [   10.022078] zram: Added device: zram0
+    [   10.042557] zram0: detected capacity change from 0 to 409600
+    [   10.051856] Adding 204796k swap on /dev/zram0. Priority:100
+                 extents:1 across:204796k SS
+- uptime at check: 84.63 s; load 0.62
+- rc-service safecor-sys-usb-controller status: started
+- cores/: EMPTY
+
+DIRECT-MOUNT.LOG (DomU) — ANOMALY A1 (transient, self-healed)
+  16:51:06 The direct_mount domains could not be determined
+           (my_config timeout); the channel supervisor will retry the
+           query until the topology is known
+  16:51:16 / 16:51:31 / 16:51:46 / 16:52:01  (4 more retries, 15 s cadence)
+  16:52:06 Direct_mount domains determined: [saphir-av-clamav, saphir-av-eset]
+  16:52:06 Channel for saphir-av-clamav restarted successfully (domid 3)
+  16:52:07 Channel for saphir-av-eset restarted successfully (domid 4)
+  16:52:07 All SFTP channels are alive — component READY
+  16:52:07 Direct USB mount component state -> ready
+  => MQTT my_config query timed out ~5 times before topology resolved.
+     Supervisor retry-by-design worked; no crash, no OOM, memory was
+     healthy (MemFree 68 MB). Unrelated to r6 (r6 does not touch
+     my_config/MQTT). Boots 1-3 resolved domains immediately at start.
+
+DOM0 messages.log DMM sequence:
+  17:50:07 "off" -> 17:52:04 "starting" x3 -> 17:52:07 "ready"
+  (3x starting matches the my_config retry loop; boots 1-3 had 2x)
+
+VERDICT BOOT 4: PASS (with transient A1, self-healed, non-r6)

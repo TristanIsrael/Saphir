@@ -1,0 +1,23 @@
+EXP-003 — Live final state (captured 2026-12-16 22:02:57 Dom0 time, read-only)
+Source: Dom0 admin@saphir
+Commands: date; uptime ; sudo mosquitto_sub -t 'system/components/safecor_direct_mount/state' -C 1 -W 5 ; sudo tail -3 /var/log/safecor/messages.log
+
+### Dom0 date / uptime
+NOW=2026-12-16 22:02:57
+ 22:02:57 up  4:21,  0 users,  load average: 0.10, 0.19, 0.21
+
+### retained system/components/safecor_direct_mount/state (last will)
+{"id": "safecor_direct_mount", "domain_name": "sys-usb", "label": "Direct USB mount", "type": "core", "state": "starting"}
+
+### messages.log last 3 lines (bus still active)
+[2026-12-16 22:02:53] system/energy/state/response {"battery_level": 99.14, "plugged": 1}
+[2026-12-16 22:02:58] system/energy/state/request {}
+[2026-12-16 22:02:58] system/energy/state/response {"battery_level": 99.14, "plugged": 1}
+
+OBSERVATIONS (decisive for timing):
+- Dom0 uptime 4:21 at 22:02:57 => boot at ~17:41:57 real time, which MATCHES the messages.log
+  boot timestamps. Confirms messages.log outer timestamps = Dom0 REAL time.
+- Retained direct_mount state is STILL "starting" 4h20m after boot.
+- MQTT bus is alive and healthy (energy/state messages flowing at 22:02:58, battery 99%).
+- => The direct_mount controller is the only silent publisher; the retained "starting" is a
+  stale message from a publisher that stopped emitting at ~17:42:01.

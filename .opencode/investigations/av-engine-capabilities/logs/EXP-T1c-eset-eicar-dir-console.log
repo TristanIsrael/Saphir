@@ -1,0 +1,72 @@
+root
+-sh: root: not found
+saphir-av-eset:~# 
+saphir-av-eset:~# [6necho -n 'IyEvYmluL3NoCiMgVDFjOiBkaXJlY3Rvcnkgc2NhbiBjb250YWlua
+W5nIEVJQ0FSIC0+IHJjIHNlbWFudGljcyArIGRldGVjdGlvbiBhdHRyaWJ1dGlvbgojIFRlc3QgZGlyI
+GluIERvbVUgL3RtcCAoc2hhcmVkIHdpdGggY29udGFpbmVyIC90bXAgcGVyIFQxYikKVD0vdG1wL2Rpc
+nRlc3QKTk9XKCkgeyBhd2sgJ3twcmludCAkMX0nIC9wcm9jL3VwdGltZTsgfQpta2RpciAtcCAkVAplY
+2hvICI9' > /tmp/t1c.sh.b64
+saphir-av-eset:~# [6necho -n 'PT0gU0VUVVAgPT09IgpmaW5kIC9tZWRpYS91c2IvRUFTWVJPTVMvY
+W1pZ2EgLW1heGRlcHRoIDEgLW5hbWUgJyouemlwJyB8IGhlYWQgLTMgfCB3aGlsZSByZWFkIC1yIGY7I
+GRvIGNwICIkZiIgIiRULyI7IGRvbmUKcHJpbnRmICclcycgJ1g1TyFQJUBBUFs0XFBaWDU0KFBeKTdDQ
+yk3fSRFSUNBUi1TVEFOREFSRC1BTlRJVklSVVMtVEVTVC1GSUxFISRIK0gqJyA+ICIkVC9laWNhcl9zY
+2FuLmNv' >> /tmp/t1c.sh.b64
+saphir-av-eset:~# [6necho -n 'bSIKbHMgLWxhICRUCmVjaG8gIj09PSBESVJFQ1RPUlkgU0NBTiBXS
+VRIIEVJQ0FSID09PSIKUz0kKE5PVykKbHhjLWF0dGFjaCAtbiBzYXBoaXItY29udGFpbmVyLWVzZXQgL
+S0gL29wdC9lc2V0L2VlYS9iaW4vb2RzY2FuIC1zIC0tcHJvZmlsZT0iQEluLWRlcHRoIHNjYW4iIC0tc
+2hvdy1zY2FuLWluZm8gIiRUIiA+IC90bXAvdDFjLm91dCAyPiAvdG1wL3QxYy5lcnIKUkM9JD8KTT0kK
+E5PVykK' >> /tmp/t1c.sh.b64
+saphir-av-eset:~# [6necho -n 'ZWNobyAiRUlDQVJfRElSX1JDPSRSQyBUMD0kUyBUMT0kTSIKY2F0I
+C90bXAvdDFjLm91dAplY2hvICItLS0gRVJSIC0tLSIKY2F0IC90bXAvdDFjLmVycgpMT0c9JChzZWQgL
+W4gJ3MvLioibG9nX25hbWUiOiJcKFteIl0qXCkiLiovXDEvcCcgL3RtcC90MWMub3V0IHwgaGVhZCAtM
+SkKZWNobyAiTE9HPSRMT0ciCnNsZWVwIDIKZWNobyAiLS0tIERFVEFJTFMgLS0tIgpseGMtYXR0YWNoI
+C1uIHNh' >> /tmp/t1c.sh.b64
+saphir-av-eset:~# [6necho -n 'cGhpci1jb250YWluZXItZXNldCAtLSAvb3B0L2VzZXQvZWVhL3Nia
+W4vbHNsb2cgLS1vZHMtZGV0YWlscz0kTE9HIDI+JjEgfCBncmVwIC1FICdEdXJhdGlvbnxTY2FubmVkI
+HRhcmdldHN8RGV0ZWN0aW9uc3xOb3Qgc2Nhbm5lZHxTY2FubmVkfENsZWFuZWQnCmVjaG8gIi0tLSBFV
+kVOVFMgQ1NWIC0tLSIKbHhjLWF0dGFjaCAtbiBzYXBoaXItY29udGFpbmVyLWVzZXQgLS0gL29wdC9lc
+2V0L2Vl' >> /tmp/t1c.sh.b64
+saphir-av-eset:~# [6necho -n 'YS9zYmluL2xzbG9nIC1jIC0tb2RzLWV2ZW50cz0kTE9HIDI+JjEKZ
+WNobyAiLS0tIE5PVFNDQU5ORUQgQ1NWIC0tLSIKbHhjLWF0dGFjaCAtbiBzYXBoaXItY29udGFpbmVyL
+WVzZXQgLS0gL29wdC9lc2V0L2VlYS9zYmluL2xzbG9nIC1jIC0tb2RzLW5vdHNjYW5uZWQ9JExPRyAyP
+iYxCmVjaG8gIj09PSBDTEVBTlVQID09PSIKcm0gLXJmICRUIC90bXAvdmlzX3Byb2JlLnR4dApscyAvd
+G1wL2Rp' >> /tmp/t1c.sh.b64
+saphir-av-eset:~# [6necho -n 'cnRlc3QgMj4mMQplY2hvICJUMUMtRE9ORSI=' >> /tmp/t1c.sh.
+b64
+saphir-av-eset:~# [6nbase64 -d /tmp/t1c.sh.b64 > /tmp/t1c.sh && chmod +x /tmp/t1c.s
+h && sh -n /tmp/t1c.sh && echo DEPLOY-OK
+DEPLOY-OK
+saphir-av-eset:~# [6nsh /tmp/t1c.sh 2>&1 | tee /tmp/t1c.sh.log
+=== SETUP ===
+total 3396
+drwxr-xr-x    2 root     root          4096 Dec 18 13:17 .
+drwxrwxrwt   15 root     root          4096 Dec 18 13:17 ..
+-rwxr-x---    1 root     root        520823 Dec 18 13:17 4x4 Off-Road Racing (USA).zip
+-rwxr-x---    1 root     root       1982674 Dec 18 13:17 ABC Monday Night Football (USA) (v1.1).zip
+-rwxr-x---    1 root     root        950280 Dec 18 13:17 Air Support (USA).zip
+-rw-r--r--    1 root     root            68 Dec 18 13:17 eicar_scan.com
+=== DIRECTORY SCAN WITH EICAR ===
+EICAR_DIR_RC=1 T0=60730.75 T1=60731.20
+{
+ "type":0,
+ "session_id":1803,
+ "log_name":"ndlz5DJsG"
+}
+--- ERR ---
+LOG=ndlz5DJsG
+--- DETAILS ---
+Duration: 00:00:00[0m
+Scanned targets: /tmp/dirtest[0m
+Detections occurred: 1[0m
+Cleaned: 1[0m
+Not scanned: 0[0m
+Scanned: 13[0m
+--- EVENTS CSV ---
+Time detected,Object URI,Detection,Detection Type,Action
+12/18/26 13:17:39,file:///tmp/dirtest/eicar_scan.com,Eicar,Test file,Cleaned by deleting
+--- NOTSCANNED CSV ---
+Object URI,Reason
+=== CLEANUP ===
+ls: /tmp/dirtest: No such file or directory
+T1C-DONE
+saphir-av-eset:~# [6n

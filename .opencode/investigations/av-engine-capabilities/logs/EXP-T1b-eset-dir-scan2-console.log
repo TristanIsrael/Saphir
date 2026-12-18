@@ -1,0 +1,171 @@
+root
+-sh: root: not found
+saphir-av-eset:~# 
+saphir-av-eset:~# [6necho -n 'IyEvYmluL3NoCiMgVDFiOiBzZWNvbmQgZGlyZWN0b3J5LXNjYW4gc
+nVuICh0aW1pbmcgc3RhYmlsaXR5KSArIGNvbnRhaW5lciAvdG1wIHZpc2liaWxpdHkgcHJvYmUKRD0vb
+WVkaWEvdXNiL0VBU1lST01TL2FtaWdhCkw9L3RtcC90MWRpcgpOT1coKSB7IGF3ayAne3ByaW50ICQxf
+ScgL3Byb2MvdXB0aW1lOyB9CgplY2hvICI9PT0gVDFiLjEgU0VDT05EIERJUkVDVE9SWSBTQ0FOID09P
+SIKUz0k' > /tmp/t1b.sh.b64
+saphir-av-eset:~# [6necho -n 'KE5PVykKbHhjLWF0dGFjaCAtbiBzYXBoaXItY29udGFpbmVyLWVzZ
+XQgLS0gL29wdC9lc2V0L2VlYS9iaW4vb2RzY2FuIC1zIC0tcHJvZmlsZT0iQEluLWRlcHRoIHNjYW4iI
+C0tc2hvdy1zY2FuLWluZm8gIiREIiA+ICRML3NjYW4yLm91dCAyPiAkTC9zY2FuMi5lcnIKUkM9JD8KT
+T0kKE5PVykKZWNobyAiRElSMl9SQz0kUkMgVDA9JFMgVDE9JE0iCmNhdCAkTC9zY2FuMi5vdXQKTE9HP
+SQoc2Vk' >> /tmp/t1b.sh.b64
+saphir-av-eset:~# [6necho -n 'IC1uICdzLy4qImxvZ19uYW1lIjoiXChbXiJdKlwpIi4qL1wxL3AnI
+CRML3NjYW4yLm91dCB8IGhlYWQgLTEpCmVjaG8gIkxPRz0kTE9HIgpzbGVlcCAyCmx4Yy1hdHRhY2ggL
+W4gc2FwaGlyLWNvbnRhaW5lci1lc2V0IC0tIC9vcHQvZXNldC9lZWEvc2Jpbi9sc2xvZyAtLW9kcy1kZ
+XRhaWxzPSRMT0cgMj4mMSB8IGdyZXAgLUUgJ0R1cmF0aW9ufFNjYW5uZWQgdGFyZ2V0c3xEZXRlY3Rpb
+25zfE5v' >> /tmp/t1b.sh.b64
+saphir-av-eset:~# [6necho -n 'dCBzY2FubmVkfFNjYW5uZWQnCgplY2hvICI9PT0gVDFiLjIgQ09OV
+EFJTkVSIC90bXAgVklTSUJJTElUWSA9PT0iCmVjaG8gImRvbXUtbWFya2VyLTEyMzQ1IiA+IC90bXAvd
+mlzX3Byb2JlLnR4dAplY2hvICItLS0gRG9tVSBzZWVzOiIKY2F0IC90bXAvdmlzX3Byb2JlLnR4dAplY
+2hvICItLS0gQ29udGFpbmVyIHNlZXMgL3RtcCBsaXN0aW5nOiIKbHhjLWF0dGFjaCAtbiBzYXBoaXItY
+29udGFp' >> /tmp/t1b.sh.b64
+saphir-av-eset:~# [6necho -n 'bmVyLWVzZXQgLS0gbHMgL3RtcCAyPiYxCmVjaG8gIi0tLSBDb250Y
+WluZXIgcmVhZHMgbWFya2VyOiIKbHhjLWF0dGFjaCAtbiBzYXBoaXItY29udGFpbmVyLWVzZXQgLS0gY
+2F0IC90bXAvdmlzX3Byb2JlLnR4dCAyPiYxCmVjaG8gIi0tLSBDb250YWluZXIgbW91bnRzIChncmVwK
+ToiCmx4Yy1hdHRhY2ggLW4gc2FwaGlyLWNvbnRhaW5lci1lc2V0IC0tIGNhdCAvcHJvYy9tb3VudHMgM
+j4mMSB8' >> /tmp/t1b.sh.b64
+saphir-av-eset:~# [6necho -n 'IGdyZXAgLUUgJ21lZGlhfHRtcCcgfCBoZWFkIC0xMAoKZWNobyAiV
+DFCLURPTkUi' >> /tmp/t1b.sh.b64
+saphir-av-eset:~# [6nbase64 -d /tmp/t1b.sh.b64 > /tmp/t1b.sh && chmod +x /tmp/t1b.s
+h && sh -n /tmp/t1b.sh && echo DEPLOY-OK
+DEPLOY-OK
+saphir-av-eset:~# [6nsh /tmp/t1b.sh 2>&1 | tee /tmp/t1b.sh.log
+=== T1b.1 SECOND DIRECTORY SCAN ===
+DIR2_RC=10 T0=60596.21 T1=60628.05
+{
+ "type":0,
+ "session_id":1802,
+ "log_name":"ndl7WJrMx"
+}
+LOG=ndl7WJrMx
+Duration: 00:00:31[0m
+Scanned targets: /media/usb/EASYROMS/amiga[0m
+Detections occurred: 0[0m
+Not scanned: 3[0m
+Scanned: 1306[0m
+=== T1b.2 CONTAINER /tmp VISIBILITY ===
+--- DomU sees:
+domu-marker-12345
+--- Container sees /tmp listing:
+bs_4.err
+bs_4.rc
+bs_5.err
+bs_5.rc
+bs_6.err
+bs_6.rc
+bs_7.err
+bs_7.rc
+bs_8.err
+bs_8.rc
+bs_all.txt
+bs_files_4.txt
+bs_files_5.txt
+bs_files_6.txt
+bs_files_7.txt
+bs_files_8.txt
+d100_b1.err
+d100_b1.out
+d100_b2.err
+d100_b2.out
+d100_b3.err
+d100_b3.out
+d100_b4.err
+d100_b4.out
+d100_b5.err
+d100_b5.out
+d100_b6.err
+d100_b6.out
+d100_b7.err
+d100_b7.out
+d100_b8.err
+d100_b8.out
+d100_burst.rc
+d100_solo.err
+d100_solo.out
+diag100.b64
+diag100.log
+diag100.sh
+eicar.b64
+eicar.log
+eicar.sh
+eicar_err.txt
+eicar_out.json
+exp2.b64
+exp2.sh
+exp3.b64
+exp3.sh
+exp_files.txt
+exp_rss.txt
+exp_rss_K1.txt
+exp_rss_K2.txt
+exp_rss_K4.txt
+exp_rss_K5.txt
+exp_rss_K8.txt
+exp_sem
+exp_summary.txt
+exp_times.txt
+exp_times_K1.txt
+exp_times_K2.txt
+exp_times_K4.txt
+exp_times_K5.txt
+exp_times_K8.txt
+lost+found
+poll.b64
+poll.sh
+poll_out.txt
+poll_ps.txt
+probe2.b64
+probe2.err
+probe2.out
+probe2.sh
+probe3
+probe3.b64
+probe3.sh
+quick2
+quick2.b64
+quick2.log
+quick2.sh
+round_K1.log
+round_K2.log
+round_K4.log
+round_K5.log
+round_K8.log
+scale
+scale.b64
+scale.log
+scale.sh
+scan3.txt
+scan_out.txt
+scan_out2.txt
+sweep.b64
+sweep.log
+sweep.sh
+systemd-private-ac8af80fea6042ce98f830fdaa0efa12-systemd-logind.service-5E63Pp
+systemd-private-ac8af80fea6042ce98f830fdaa0efa12-systemd-logind.service-Gs3dac
+t1.sh
+t1.sh.b64
+t1.sh.log
+t1b.sh
+t1b.sh.b64
+t1b.sh.log
+t1dir
+vis_probe.txt
+worker2.b64
+worker2.sh
+--- Container reads marker:
+domu-marker-12345
+--- Container mounts (grep):
+none /dev tmpfs rw,relatime,size=492k,mode=755,inode64 0 0
+none:/media/usb /media/usb fuse.sshfs ro,nosuid,nodev,noexec,relatime,user_id=0,group_id=0,default_permissions,allow_other 0 0
+/dev/xvdg /tmp ext4 rw,relatime 0 0
+/dev/xvdg /var/tmp ext4 rw,relatime 0 0
+none /proc/sys/kernel/random/boot_id tmpfs ro,nosuid,nodev,noexec,relatime,size=492k,mode=755,inode64 0 0
+tmpfs /dev/shm tmpfs rw,nosuid,nodev,inode64 0 0
+tmpfs /run tmpfs rw,nosuid,nodev,size=415028k,nr_inodes=819200,mode=755,inode64 0 0
+tmpfs /run/credentials/systemd-journald.service tmpfs ro,nosuid,nodev,noexec,relatime,nosymfollow,size=1024k,nr_inodes=1024,mode=700,inode64,noswap 0 0
+tmpfs /run/lock tmpfs rw,nosuid,nodev,noexec,relatime,size=5120k,inode64 0 0
+tmpfs /run/credentials/container-getty@4.service tmpfs ro,nosuid,nodev,noexec,relatime,nosymfollow,size=1024k,nr_inodes=1024,mode=700,inode64,noswap 0 0
+T1B-DONE
+saphir-av-eset:~# [6n

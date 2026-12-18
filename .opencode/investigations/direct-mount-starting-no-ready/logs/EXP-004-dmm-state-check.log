@@ -1,0 +1,39 @@
+EXP-004 — DomU Direct-Mount-Manager (DMM) state check from Dom0 bus (read-only)
+Source: Dom0 admin@saphir
+Commands:
+  sudo mosquitto_sub -h localhost -t 'system/direct-mount/state' -C 1 -W 5
+  sudo grep -oE 'system/direct-mount/[a-z/]+' /var/log/safecor/messages.log | sort | uniq -c
+  sudo grep -icE 'remount|mounted|mount point|mounting' /var/log/safecor/messages.log
+  sudo grep -cE 'All SFTP channels|component READY|channels are alive' /var/log/safecor/messages.log
+  sudo grep -cE 'safecor_direct_mount/state' /var/log/safecor/messages.log
+  sudo grep -E 'safecor_direct_mount/state' /var/log/safecor/messages.log | tail -1
+
+### retained system/direct-mount/state
+Timed out            <-- NO retained message, NO subscriber answer => topic never published
+
+### system/direct-mount/* traffic on the bus (count by topic)
+(empty)              <-- ZERO traffic on any system/direct-mount/* topic, ever
+
+### mount/remount/mounted/mounting keyword count
+3                   <-- boot noise only: "mount point /media/usb" (L4), "unmounted" (L28),
+                      "fusermount3 -u /media/usb failed" (L27). NOT DMM mount events.
+
+### supervisor READY / liveness-outcome lines
+0                   <-- "All SFTP channels are alive" / "component READY" NEVER logged
+
+### safecor_direct_mount/state published count
+2                   <-- published exactly twice, both at boot, both "starting"
+
+### last safecor_direct_mount/state line
+[2026-12-16 17:41:59] system/components/safecor_direct_mount/state {"id": "safecor_direct_mount",
+  "domain_name": "sys-usb", "label": "Direct USB mount", "type": "core", "state": "starting"}
+
+OBSERVATIONS (Q4 evidence):
+- The DomU DMMs started at boot (logged "direct_mount enabled (mode=ro)" via their own Api module:
+  clamav 17:42:03, eset 17:42:13 — see EXP-001 L39/L52).
+- The DMMs NEVER published anything on system/direct-mount/state and NEVER triggered a mount.
+- The DMM mounts only when triggered (controller publishes READY / mount request). The controller
+  died at ~17:42:01 before publishing READY => no trigger => DMM idle, never mounted.
+- Conclusion: DMM "crashed" status seen earlier via openrc is a pidfile artifact (DMM is a blocking
+  run() process that started fine), NOT a real death. Current DMM liveness not directly observable
+  (DomU console login blocked) but boot-time liveness is proven and no exit/crash signal exists.

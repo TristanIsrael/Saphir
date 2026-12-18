@@ -1,0 +1,17 @@
+EXP-002 — Live domain state and xenstore domids (read-only)
+Source: Dom0 admin@saphir
+Commands: sudo xl list ; sudo xenstore-read <domid> domid
+
+### xl list (captured 2026-12-16 22:02:57 Dom0 time)
+Name                                        ID   Mem VCPUs      State   Time(s)
+Domain-0                                     0   512     2     r-----    8580.9
+sys-usb                                      1   511     2     -b----     187.0
+saphir-gui                                   2  1184     2     -b----    2879.1
+saphir-av-clamav                             3  2999     8     -b----     303.1
+saphir-av-eset                               4  2099     8     -b----     282.9
+
+OBSERVATIONS:
+- All four DomUs running (non-zero CPU time; gui actively consuming CPU). No domain crashed/paused.
+- sys-usb CPU time only 187 s over 4h21 uptime — consistent with a DomU whose main controller
+  stopped early (little work done after ~17:42).
+- xenstore domid nodes: sys-usb=1, saphir-gui=2, saphir-av-clamav=3, saphir-av-eset=4 (correct).

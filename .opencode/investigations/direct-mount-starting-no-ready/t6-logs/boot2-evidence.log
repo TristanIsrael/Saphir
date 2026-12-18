@@ -1,0 +1,71 @@
+T6 BOOT 2 EVIDENCE — safecor-sys-usb 2.0-r6 (zram fix)
+=====================================================================
+Date: 2026-12-17. Domain sys-usb domid 7 -> 8.
+Full console capture: boot2-full.log (72016 chars, saved alongside).
+
+TIMELINE (Dom0 UTC unless noted)
+- 16:42:07  xl reboot issued.
+- 16:42:48  reboot-domain.sh returned rc=0, domid 8, xenstore updated.
+- DomU: controller log "16:42:58 sys-usb controller started (pid 2651)".
+- DomU: dmesg zram at t=9.85-9.88 s.
+- 16:43:06  Dom0 messages.log: DMM state "ready".
+=> reboot-start to DMM ready: 59 s. Check attached ~16:44:2x (uptime 99 s).
+
+BOOT WATCH (ring-buffer replay in capture)
+- (122/122) Installing safecor-sys-usb (2.0-r6)
+- Executing safecor-sys-usb-2.0-r6.post-install
+- NO "WARNING: lz4 unavailable for zram" line (only the usual
+  "WARNING: setup-vchan has already been started").
+- No vm.min_free_kbytes sysctl line.
+
+POST-BOOT CHECKS
+- ps w: controller pid 2651 (svc-sys-usb-controller), plus mosquitto,
+  vchan-socket-proxy, bwrap sandboxes (normal set).
+- vm.min_free_kbytes: 2520 (default; NOT 102400)
+- /proc/swaps: /dev/zram0 partition 204796 used 0 priority 100
+- MemFree 83140 kB, MemAvailable 164864 kB
+- SwapTotal 204796 kB, SwapFree 204796 kB, SwapCached 0 kB
+- zram0 comp_algorithm: lzo-rle lzo [lz4] zstd (lz4 ACTIVE)
+- zram0 disksize 209715200; mm_stat 4096 63 20480 0 ... (lz4 working)
+- vmstat: oom_kill 0, allocstall_normal 0, pgscan_direct 0,
+  pgsteal_kswapd 0
+- dmesg OOM grep: EMPTY
+- dmesg zram:
+    [    9.854677] zram: Added device: zram0
+    [    9.874846] zram0: detected capacity change from 0 to 409600
+    [    9.878023] Adding 204796k swap on /dev/zram0. Priority:100
+                 extents:1 across:204796k SS
+- rc-service safecor-sys-usb-controller status: started
+- cores/: EMPTY; tmpfs / 382M, 119M used (32%)
+
+DIRECT-MOUNT.LOG (DomU, one transient failure then READY)
+  16:42:59 Starting the SFTP channel for saphir-av-clamav (domid 3, mode ro)
+  16:42:59 Channel for saphir-av-clamav is dead (domid 3), restarting
+  16:43:02 Starting the SFTP channel for saphir-av-clamav failed
+           (liveness verification)
+  16:43:02 Starting the SFTP channel for saphir-av-eset (domid 4, mode ro)
+  16:43:03 Channel for saphir-av-clamav restarted successfully (domid 3)
+  16:43:03 Missing channel for saphir-av-eset (domid 4), starting
+  16:43:04 SFTP channel start completed with failures: saphir-av-clamav
+           — component stays STARTING
+  16:43:05 Channel for saphir-av-eset started (domid 4)
+  16:43:05 All SFTP channels are alive — component READY
+  16:43:05 Direct USB mount component state: ready
+
+DOM0 messages.log DMM sequence:
+  17:42:10 "off" (domain teardown) -> 17:42:58 "starting" ->
+  17:43:00 "starting" -> 17:43:06 "ready"
+
+ANOMALIES (non-fatal)
+1. Transient clamav channel liveness-verification failure at 16:43:02;
+   recovered by 16:43:03-05; component reached READY anyway. Timing
+   artifact: clamav DomU channels not yet up when sys-usb verified.
+   Boot 1 had the same "dead, restarting" pattern but no failure line.
+2. Early-boot WARNING at t=5.04 s (core-init first phase, 28 pkgs):
+   "Installing packages to root filesystem: WARNING: opening
+   /mnt/packages/alpine/x86_64/APKINDEX.tar.gz: No such file or
+   directory" — packages.squashfs mount race in safecor-core-init,
+   PRE-EXISTING and unrelated to r6 (r6 post-install ran later at
+   122/122 and succeeded). apk retried and completed all installs.
+
+VERDICT BOOT 2: PASS

@@ -1,0 +1,837 @@
+[    0.000000] Linux version 6.18.63-0-safecor-virt (builder@7e229c869aac) (cc (Alpine 15.2.0) 15.2.0, GNU ld (GNU Binutils) 2.45.1) #1-Alpine SMP PREEMPT_DYNAMIC 2026-11-14 16:57:34
+[    0.000000] Command line: console=hvc0 alpine_dev=xvdc:iso9660 apkovl=/media/xvdd/sys-usb.apkovl.tar.gz modules=loop,squashfs,ext4,xen_blkfront,sd-mod,usb-storage
+[    0.000000] ACPI in unprivileged domain disabled
+[    0.000000] Released 0 page(s)
+[    0.000000] BIOS-provided physical RAM map:
+[    0.000000] Xen: [mem 0x0000000000000000-0x000000000009ffff] usable
+[    0.000000] Xen: [mem 0x00000000000a0000-0x00000000000fffff] reserved
+[    0.000000] Xen: [mem 0x0000000000100000-0x000000001fffffff] usable
+[    0.000000] Xen: [mem 0x0000000020000000-0x000000003bb15fff] unusable
+[    0.000000] Xen: [mem 0x000000003bb16000-0x000000003bb16fff] reserved
+[    0.000000] Xen: [mem 0x000000003bb17000-0x000000003dd92fff] unusable
+[    0.000000] Xen: [mem 0x000000003dd93000-0x000000003dd93fff] reserved
+[    0.000000] Xen: [mem 0x000000003dd94000-0x00000000581f5fff] unusable
+[    0.000000] Xen: [mem 0x00000000581f6000-0x000000005b2f5fff] reserved
+[    0.000000] Xen: [mem 0x000000005b2f6000-0x000000005b3d3fff] ACPI data
+[    0.000000] Xen: [mem 0x000000005b3d4000-0x000000005b4b4fff] ACPI NVS
+[    0.000000] Xen: [mem 0x000000005b4b5000-0x000000005befefff] reserved
+[    0.000000] Xen: [mem 0x000000005beff000-0x000000005befffff] unusable
+[    0.000000] Xen: [mem 0x000000005bf00000-0x0000000061ffffff] reserved
+[    0.000000] Xen: [mem 0x0000000062600000-0x00000000627fffff] reserved
+[    0.000000] Xen: [mem 0x0000000063000000-0x00000000683fffff] reserved
+[    0.000000] Xen: [mem 0x00000000c0000000-0x00000000cfffffff] reserved
+[    0.000000] Xen: [mem 0x00000000fe000000-0x00000000fe010fff] reserved
+[    0.000000] Xen: [mem 0x00000000fec00000-0x00000000fec00fff] reserved
+[    0.000000] Xen: [mem 0x00000000fed00000-0x00000000fed00fff] reserved
+[    0.000000] Xen: [mem 0x00000000fed20000-0x00000000fed7ffff] reserved
+[    0.000000] Xen: [mem 0x00000000fed90000-0x00000000fed91fff] reserved
+[    0.000000] Xen: [mem 0x00000000fee00000-0x00000000fee00fff] reserved
+[    0.000000] Xen: [mem 0x00000000ff000000-0x00000000ffffffff] reserved
+[    0.000000] NX (Execute Disable) protection: active
+[    0.000000] APIC: Static calls initialized
+[    0.000000] DMI not present or invalid.
+[    0.000000] Hypervisor detected: Xen PV
+[    0.000006] Xen PV: Detected 2 vCPUS
+[    0.122984] tsc: Fast TSC calibration failed
+[    0.122987] tsc: Detected 1881.603 MHz processor
+[    0.123022] last_pfn = 0x5b3d4 max_arch_pfn = 0x400000000
+[    0.123025] MTRR map: 0 entries (0 fixed + 0 variable; max 0), built from 0 variable MTRRs
+[    0.123027] MTRRs set to read-only
+[    0.123030] x86/PAT: Configuration [0-7]: WB  WT  UC- UC  WC  WP  UC  UC  
+[    0.136778] RAMDISK: [mem 0x03800000-0x04166fff]
+[    0.136803] NUMA turned off
+[    0.136805] Faking a node at [mem 0x0000000000000000-0x000000005b3d3fff]
+[    0.136810] NODE_DATA(0) allocated [mem 0x1ff18d40-0x1ff1cfff]
+[    0.138885] Zone ranges:
+[    0.138886]   DMA      [mem 0x0000000000001000-0x0000000000ffffff]
+[    0.138888]   DMA32    [mem 0x0000000001000000-0x000000005b3d3fff]
+[    0.138890]   Normal   empty
+[    0.138891] Movable zone start for each node
+[    0.138892] Early memory node ranges
+[    0.138892]   node   0: [mem 0x0000000000001000-0x000000000009ffff]
+[    0.138894]   node   0: [mem 0x0000000000100000-0x000000001fffffff]
+[    0.138895] Initmem setup node 0 [mem 0x0000000000001000-0x000000001fffffff]
+[    0.138901] On node 0, zone DMA: 1 pages in unavailable ranges
+[    0.138927] On node 0, zone DMA: 96 pages in unavailable ranges
+[    0.139651] p2m virtual area at (____ptrval____), size is 40000000
+[    0.450049] Remapped 0 page(s)
+[    0.450053] Remapped 0 non-RAM page(s)
+[    0.450170] CPU topo: Max. logical packages:   1
+[    0.450172] CPU topo: Max. logical dies:       1
+[    0.450173] CPU topo: Max. dies per package:   1
+[    0.450177] CPU topo: Max. threads per core:   2
+[    0.450178] CPU topo: Num. cores per package:     1
+[    0.450179] CPU topo: Num. threads per package:   2
+[    0.450180] CPU topo: Allowing 2 present CPUs plus 0 hotplug CPUs
+[    0.450208] [mem 0x68400000-0xbfffffff] available for PCI devices
+[    0.450213] Booting kernel on Xen
+[    0.450214] Xen version: 4.21.3 (preserve-AD)
+[    0.450217] clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1910969940391419 ns
+[    0.456927] setup_percpu: NR_CPUS:256 nr_cpumask_bits:2 nr_cpu_ids:2 nr_node_ids:1
+[    0.457154] percpu: Embedded 55 pages/cpu s186200 r8192 d30888 u1048576
+[    0.457218] PV qspinlock hash table entries: 256 (order: 0, 4096 bytes, linear)
+[    0.457222] Kernel command line: console=hvc0 alpine_dev=xvdc:iso9660 apkovl=/media/xvdd/sys-usb.apkovl.tar.gz modules=loop,squashfs,ext4,xen_blkfront,sd-mod,usb-storage
+[    0.457294] Unknown kernel command line parameters "alpine_dev=xvdc:iso9660 apkovl=/media/xvdd/sys-usb.apkovl.tar.gz modules=loop,squashfs,ext4,xen_blkfront,sd-mod,usb-storage", will be passed to user space.
+[    0.457324] random: crng init done
+[    0.457326] printk: log buffer data + meta data: 131072 + 458752 = 589824 bytes
+[    0.457380] Dentry cache hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    0.457408] Inode-cache hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.457692] software IO TLB: area num 2.
+[    0.577688] Fallback order for Node 0: 0 
+[    0.577697] Built 1 zonelists, mobility grouping on.  Total pages: 130975
+[    0.577699] Policy zone: DMA32
+[    0.577935] mem auto-init: stack:all(zero), heap alloc:on, heap free:off
+[    0.580646] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+[    0.582550] Dynamic Preempt: none
+[    0.582659] rcu: Preemptible hierarchical RCU implementation.
+[    0.582660] rcu: 	RCU restricting CPUs from NR_CPUS=256 to nr_cpu_ids=2.
+[    0.582662] 	Trampoline variant of Tasks RCU enabled.
+[    0.582663] 	Tracing variant of Tasks RCU enabled.
+[    0.582664] rcu: RCU calculated value of scheduler-enlistment delay is 100 jiffies.
+[    0.582665] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+[    0.582688] RCU Tasks: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.582692] RCU Tasks Trace: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.594544] Using NULL legacy PIC
+[    0.594547] NR_IRQS: 16640, nr_irqs: 48, preallocated irqs: 0
+[    0.594630] xen:events: Using FIFO-based ABI
+[    0.594646] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.594651] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1911260446275000 ns
+[    0.595332] kfence: initialized - using 2097152 bytes for 255 objects at 0x(____ptrval____)-0x(____ptrval____)
+[    0.595417] Console: colour dummy device 80x25
+[    0.595422] printk: legacy console [tty0] enabled
+[    0.595661] printk: legacy console [hvc0] enabled
+[    0.597222] clocksource: xen: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+[    0.597250] installing Xen timer for CPU 0
+[    0.597352] APIC: Switched APIC routing to: Xen PV
+[    0.597363] clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x363e92504d4, max_idle_ns: 881590660466 ns
+[    0.597383] Calibrating delay loop (skipped), value calculated using timer frequency.. 3763.20 BogoMIPS (lpj=1881603)
+[    0.597515] Last level iTLB entries: 4KB 0, 2MB 0, 4MB 0
+[    0.597522] Last level dTLB entries: 4KB 0, 2MB 0, 4MB 0, 1GB 0
+[    0.597538] mitigations: Enabled attack vectors: user_kernel, user_user, guest_host, guest_guest, SMT mitigations: auto
+[    0.597554] Speculative Store Bypass: Mitigation: Speculative Store Bypass disabled via prctl
+[    0.597566] Spectre V2 : Mitigation: Enhanced / Automatic IBRS
+[    0.597573] Register File Data Sampling: Mitigation: Clear Register File
+[    0.597581] Spectre V1 : Mitigation: usercopy/swapgs barriers and __user pointer sanitization
+[    0.597715] Spectre V2 : Spectre v2 / PBRSB-eIBRS: Retire a single CALL on VMEXIT
+[    0.597734] Spectre V2 : Enabling IBPB for BPF
+[    0.597743] Spectre V2 : mitigation: Enabling conditional Indirect Branch Prediction Barrier
+[    0.597759] Spectre V2 : Spectre BHI mitigation: SW BHB clearing on syscall and VM exit
+[    0.597793] x86/fpu: Supporting XSAVE feature 0x001: 'x87 floating point registers'
+[    0.597804] x86/fpu: Supporting XSAVE feature 0x002: 'SSE registers'
+[    0.597815] x86/fpu: Supporting XSAVE feature 0x004: 'AVX registers'
+[    0.597823] x86/fpu: xstate_offset[2]:  576, xstate_sizes[2]:  256
+[    0.597835] x86/fpu: Enabled xstate features 0x7, context size is 832 bytes, using 'compacted' format.
+[    0.618287] Freeing SMP alternatives memory: 44K
+[    0.618317] pid_max: default: 32768 minimum: 301
+[    0.618395] LSM: initializing lsm=lockdown,capability,landlock,yama
+[    0.618486] landlock: Up and running.
+[    0.618494] Yama: becoming mindful.
+[    0.618531] Mount-cache hash table entries: 1024 (order: 1, 8192 bytes, linear)
+[    0.618546] Mountpoint-cache hash table entries: 1024 (order: 1, 8192 bytes, linear)
+[    0.618825] cpu 0 spinlock event irq 1
+[    0.618838] VPMU disabled by hypervisor.
+[    0.619239] Performance Events: unsupported CPU family 6 model 154 no PMU driver, software events only.
+[    0.619258] signal: max sigframe size: 1776
+[    0.619359] rcu: Hierarchical SRCU implementation.
+[    0.619368] rcu: 	Max phase no-delay instances is 400.
+[    0.619470] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.619709] NMI watchdog: Perf NMI watchdog permanently disabled
+[    0.619791] smp: Bringing up secondary CPUs ...
+[    0.619970] installing Xen timer for CPU 1
+[    0.620430] cpu 1 spinlock event irq 11
+[    0.621548] smp: Brought up 1 node, 2 CPUs
+[    0.621608] Memory: 393528K/523900K available (14727K kernel code, 2034K rwdata, 9940K rodata, 3012K init, 1132K bss, 126804K reserved, 0K cma-reserved)
+[    0.622437] devtmpfs: initialized
+[    0.622437] x86/mm: Memory block size: 128MB
+[    0.623415] ACPI: PM: Registering ACPI NVS region [mem 0x5b3d4000-0x5b4b4fff] (921600 bytes)
+[    0.623504] posixtimers hash table entries: 1024 (order: 2, 16384 bytes, linear)
+[    0.623504] futex hash table entries: 512 (32768 bytes on 1 NUMA nodes, total 32 KiB, linear).
+[    0.625443] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.625485] xen:grant_table: Grant tables using version 1 layout
+[    0.625506] Grant table initialized
+[    0.625565] audit: initializing netlink subsys (disabled)
+[    0.625585] audit: type=2000 audit(1797526416.638:1): state=initialized audit_enabled=0 res=1
+[    0.625585] thermal_sys: Registered thermal governor 'step_wise'
+[    0.627399] PCI: setting up Xen PCI frontend stub
+[    0.627498] kprobes: kprobe jump-optimization is enabled. All kprobes are optimized if possible.
+[    0.631686] ACPI: Interpreter disabled.
+[    0.631708] xen:balloon: Initialising balloon driver
+[    0.634439] iommu: Default domain type: Translated
+[    0.634439] iommu: DMA domain TLB invalidation policy: lazy mode
+[    0.635610] SCSI subsystem initialized
+[    0.636442] pps_core: LinuxPPS API ver. 1 registered
+[    0.636453] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    0.636469] PTP clock support registered
+[    0.636947] PCI: System does not support PCI
+[    0.638554] clocksource: Switched to clocksource xen
+[    0.643887] VFS: Disk quotas dquot_6.6.0
+[    0.643912] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    0.644005] hugetlbfs: disabling because there are no supported hugepage sizes
+[    0.644033] pnp: PnP ACPI: disabled
+[    0.649219] NET: Registered PF_INET protocol family
+[    0.649263] IP idents hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    0.806020] tcp_listen_portaddr_hash hash table entries: 256 (order: 0, 4096 bytes, linear)
+[    0.806062] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.806083] TCP established hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.806117] TCP bind hash table entries: 4096 (order: 5, 131072 bytes, linear)
+[    0.806146] TCP: Hash tables configured (established 4096 bind 4096)
+[    0.806211] MPTCP token hash table entries: 512 (order: 2, 12288 bytes, linear)
+[    0.806236] UDP hash table entries: 256 (order: 2, 16384 bytes, linear)
+[    0.806248] UDP-Lite hash table entries: 256 (order: 2, 16384 bytes, linear)
+[    0.806301] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.806496] NET: Registered PF_XDP protocol family
+[    0.806515] PCI: CLS 0 bytes, default 64
+[    0.806532] PCI-DMA: Using software bounce buffering for IO (SWIOTLB)
+[    0.806542] software IO TLB: mapped [mem 0x000000001b200000-0x000000001f200000] (64MB)
+[    0.806597] clocksource: tsc: mask: 0xffffffffffffffff max_cycles: 0x363e92504d4, max_idle_ns: 881590660466 ns
+[    0.806853] Unpacking initramfs...
+[    0.806922] Initialise system trusted keyrings
+[    0.807579] workingset: timestamp_bits=40 max_order=17 bucket_order=0
+[    0.807718] Key type asymmetric registered
+[    0.807728] Asymmetric key parser 'x509' registered
+[    0.807775] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 247)
+[    0.807879] io scheduler mq-deadline registered
+[    0.807888] io scheduler kyber registered
+[    0.807905] io scheduler bfq registered
+[    0.836794] ERST DBG: ERST support is disabled.
+[    0.837319] xen:xen_privcmd: No target domain found, blocking all hypercalls
+[    0.838498] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+[    0.841895] Invalid max_queues (4), will use default max: 2.
+[    0.860144] VMware PVSCSI driver - version 1.0.7.0-k
+[    0.860207] xen_netfront: Initialising Xen virtual ethernet driver
+[    0.860233] hv_vmbus: registering driver hv_netvsc
+[    0.860261] i8042: PNP: No PS/2 controller found.
+[    0.860270] i8042: Probing ports directly.
+[    0.861295] i8042: No controller found
+[    0.861309] hv_vmbus: registering driver hyperv_keyboard
+[    0.861380] intel_pstate: CPU model not supported
+[    0.861484] gre: GRE over IPv4 demultiplexer driver
+[    0.861518] NET: Registered PF_INET6 protocol family
+[    0.862870] Segment Routing with IPv6
+[    0.862890] In-situ OAM (IOAM) with IPv6
+[    0.862989] Key type dns_resolver registered
+[    0.863056] IPI shorthand broadcast: enabled
+[    0.865359] sched_clock: Marking stable (862006469, 2730969)->(867254586, -2517148)
+[    0.870023] registered taskstats version 1
+[    0.870159] Loading compiled-in X.509 certificates
+[    0.986720] pcifront pci-0: Installing PCI frontend
+[    0.987192] pcifront pci-0: Creating PCI Frontend Bus 0000:00
+[    0.987250] pcifront pci-0: PCI host bridge to bus 0000:00
+[    0.987262] pci_bus 0000:00: root bus resource [io  0x0000-0xffff]
+[    0.987274] pci_bus 0000:00: root bus resource [mem 0x00000000-0x7fffffffff]
+[    0.987287] pci_bus 0000:00: root bus resource [bus 00-ff]
+[    0.990611] pci 0000:00:00.0: [8086:461e] type 00 class 0x0c0330 conventional PCI endpoint
+[    0.992073] pci 0000:00:00.0: BAR 0 [mem 0x601f280000-0x601f28ffff 64bit]
+[    1.001613] pci 0000:00:00.2: [8086:463e] type 00 class 0x0c0340 conventional PCI endpoint
+[    1.016191] pci 0000:00:00.2: BAR 0 [mem 0x601f200000-0x601f23ffff 64bit]
+[    1.018061] pci 0000:00:00.2: BAR 2 [mem 0x601f2a9000-0x601f2a9fff 64bit]
+[    1.019917] Freeing initrd memory: 9628K
+[    1.026382] pci 0000:00:00.2: supports D1 D2
+[    1.033228] pci 0000:00:01.0: [8086:51ed] type 00 class 0x0c0330 conventional PCI endpoint
+[    1.047683] Loaded X.509 cert 'alpinelinux.org: Build time autogenerated kernel key: 96d8cd336765eb9ee9449eb7750fbe8b1757e3cb'
+[    1.054505] pci 0000:00:01.0: BAR 0 [mem 0x601f260000-0x601f26ffff 64bit]
+[    1.059897] Demotion targets for Node 0: null
+[    1.060022] Key type .fscrypt registered
+[    1.060031] Key type fscrypt-provisioning registered
+[    1.071693] pcifront pci-0: claiming resource 0000:00:00.0/0
+[    1.071712] pcifront pci-0: claiming resource 0000:00:00.2/0
+[    1.071723] pcifront pci-0: claiming resource 0000:00:00.2/2
+[    1.071732] pcifront pci-0: claiming resource 0000:00:01.0/0
+[    1.071870] pci 0000:00:00.0: Xen PCI mapped GSI0 to IRQ19
+[    1.073185] sysfs: cannot create duplicate filename '/devices/pci-0/pci0000:00/0000:00:00.0/resource0'
+[    1.073204] CPU: 0 UID: 0 PID: 32 Comm: xenwatch Not tainted 6.18.63-0-safecor-virt #1-Alpine PREEMPT(none) 
+[    1.073209] Call Trace:
+[    1.073212]  <TASK>
+[    1.073215]  dump_stack_lvl+0x5d/0x90
+[    1.073224]  sysfs_warn_dup.cold+0x17/0x23
+[    1.073229]  sysfs_add_bin_file_mode_ns+0xc0/0xf0
+[    1.073235]  sysfs_create_bin_file+0x6c/0xb0
+[    1.073239]  pci_create_attr+0xf6/0x190
+[    1.073245]  pci_create_resource_files+0x4a/0xd0
+[    1.073248]  pci_bus_add_device+0x33/0x90
+[    1.073252]  pci_bus_add_devices+0x2b/0x70
+[    1.073255]  pcifront_rescan_root.cold+0x20f/0x22c
+[    1.073262]  ? __pfx_xenwatch_thread+0x10/0x10
+[    1.073274]  pcifront_connect+0x96/0x1e0
+[    1.073279]  xenwatch_thread+0x8d/0x1c0
+[    1.073282]  ? __pfx_autoremove_wake_function+0x10/0x10
+[    1.073286]  kthread+0xf9/0x240
+[    1.073292]  ? xen_mc_flush+0x43/0x2c0
+[    1.073297]  ? __pfx_kthread+0x10/0x10
+[    1.073300]  ? __pfx_kthread+0x10/0x10
+[    1.073303]  ret_from_fork+0x243/0x270
+[    1.073306]  ? __pfx_kthread+0x10/0x10
+[    1.073309]  ret_from_fork_asm+0x1a/0x30
+[    1.073312]  </TASK>
+[    1.073935] sysfs: cannot create duplicate filename '/devices/pci-0/pci0000:00/0000:00:00.2/resource0'
+[    1.073949] CPU: 0 UID: 0 PID: 32 Comm: xenwatch Not tainted 6.18.63-0-safecor-virt #1-Alpine PREEMPT(none) 
+[    1.073951] Call Trace:
+[    1.073953]  <TASK>
+[    1.073954]  dump_stack_lvl+0x5d/0x90
+[    1.073958]  sysfs_warn_dup.cold+0x17/0x23
+[    1.073961]  sysfs_add_bin_file_mode_ns+0xc0/0xf0
+[    1.073965]  sysfs_create_bin_file+0x6c/0xb0
+[    1.073969]  pci_create_attr+0xf6/0x190
+[    1.073973]  pci_create_resource_files+0x4a/0xd0
+[    1.073976]  pci_bus_add_device+0x33/0x90
+[    1.073979]  pci_bus_add_devices+0x2b/0x70
+[    1.073981]  pcifront_rescan_root.cold+0x20f/0x22c
+[    1.073985]  ? __pfx_xenwatch_thread+0x10/0x10
+[    1.073988]  pcifront_connect+0x96/0x1e0
+[    1.073993]  xenwatch_thread+0x8d/0x1c0
+[    1.073996]  ? __pfx_autoremove_wake_function+0x10/0x10
+[    1.073999]  kthread+0xf9/0x240
+[    1.074002]  ? xen_mc_flush+0x43/0x2c0
+[    1.074005]  ? __pfx_kthread+0x10/0x10
+[    1.074008]  ? __pfx_kthread+0x10/0x10
+[    1.074011]  ret_from_fork+0x243/0x270
+[    1.074013]  ? __pfx_kthread+0x10/0x10
+[    1.074016]  ret_from_fork_asm+0x1a/0x30
+[    1.074019]  </TASK>
+[    1.074516] pci 0000:00:01.0: Xen PCI mapped GSI16 to IRQ20
+[    1.082623] sysfs: cannot create duplicate filename '/devices/pci-0/pci0000:00/0000:00:01.0/resource0'
+[    1.082641] CPU: 0 UID: 0 PID: 32 Comm: xenwatch Not tainted 6.18.63-0-safecor-virt #1-Alpine PREEMPT(none) 
+[    1.082645] Call Trace:
+[    1.082647]  <TASK>
+[    1.082649]  dump_stack_lvl+0x5d/0x90
+[    1.082656]  sysfs_warn_dup.cold+0x17/0x23
+[    1.082659]  sysfs_add_bin_file_mode_ns+0xc0/0xf0
+[    1.082664]  sysfs_create_bin_file+0x6c/0xb0
+[    1.082667]  pci_create_attr+0xf6/0x190
+[    1.082672]  pci_create_resource_files+0x4a/0xd0
+[    1.082675]  pci_bus_add_device+0x33/0x90
+[    1.082678]  pci_bus_add_devices+0x2b/0x70
+[    1.082680]  pcifront_rescan_root.cold+0x20f/0x22c
+[    1.082684]  ? __pfx_xenwatch_thread+0x10/0x10
+[    1.082687]  pcifront_connect+0x96/0x1e0
+[    1.082692]  xenwatch_thread+0x8d/0x1c0
+[    1.082694]  ? __pfx_autoremove_wake_function+0x10/0x10
+[    1.082698]  kthread+0xf9/0x240
+[    1.082701]  ? xen_mc_flush+0x43/0x2c0
+[    1.082704]  ? __pfx_kthread+0x10/0x10
+[    1.082707]  ? __pfx_kthread+0x10/0x10
+[    1.082709]  ret_from_fork+0x243/0x270
+[    1.082712]  ? __pfx_kthread+0x10/0x10
+[    1.082714]  ret_from_fork_asm+0x1a/0x30
+[    1.082717]  </TASK>
+[    1.122334] blkfront: xvdc: flush diskcache: enabled; persistent grants: enabled; indirect descriptors: enabled; bounce buffer: enabled
+[    1.142207]  xvdc: xvdc1 xvdc2
+[    1.146530] blkfront: xvdd: flush diskcache: enabled; persistent grants: enabled; indirect descriptors: enabled; bounce buffer: enabled
+[    1.158176] blkfront: xvde: flush diskcache: enabled; persistent grants: enabled; indirect descriptors: enabled; bounce buffer: enabled
+[    1.180971] Freeing unused kernel image (initmem) memory: 3012K
+[    1.181059] Write protecting the kernel read-only data: 26624k
+[    1.193282] Freeing unused kernel image (text/rodata gap) memory: 1656K
+[    1.193476] Freeing unused kernel image (rodata/data gap) memory: 300K
+[    1.193491] rodata_test: all tests were successful
+[    1.193502] Run /init as init process
+[    1.217427] Alpine Init 3.14.1-r0
+Alpine Init 3.14.1-r0
+[    1.217845] Loading boot drivers...
+ * Loading boot drivers: [    1.226976] loop: module loaded
+[    1.229183] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    1.270338] usbcore: registered new interface driver usbfs
+[    1.270364] usbcore: registered new interface driver hub
+[    1.270384] usbcore: registered new device driver usb
+[    1.272048] usbcore: registered new interface driver usb-storage
+[    1.272918] Loading boot drivers: ok.
+ok.
+[    1.277148] Mounting boot media...
+ * Mounting boot media: [    1.312377] xen:events: xen_bind_pirq_gsi_to_irq: returning irq 19 for gsi 0
+[    1.312410] xhci_hcd 0000:00:00.0: Xen PCI mapped GSI0 to IRQ19
+[    1.312620] xhci_hcd 0000:00:00.0: xHCI Host Controller
+[    1.312635] xhci_hcd 0000:00:00.0: new USB bus registered, assigned bus number 1
+[    1.313698] xhci_hcd 0000:00:00.0: hcc params 0x20007fc1 hci version 0x120 quirks 0x0000000200009810
+[    1.314405] xhci_hcd 0000:00:00.0: xHCI Host Controller
+[    1.314417] xhci_hcd 0000:00:00.0: new USB bus registered, assigned bus number 2
+[    1.314428] xhci_hcd 0000:00:00.0: Host supports USB 3.2 Enhanced SuperSpeed
+[    1.314577] usb usb1: New USB device found, idVendor=1d6b, idProduct=0002, bcdDevice= 6.18
+[    1.314588] usb usb1: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    1.314597] usb usb1: Product: xHCI Host Controller
+[    1.314603] usb usb1: Manufacturer: Linux 6.18.63-0-safecor-virt xhci-hcd
+[    1.314610] usb usb1: SerialNumber: 0000:00:00.0
+[    1.314748] hub 1-0:1.0: USB hub found
+[    1.314936] hub 1-0:1.0: 1 port detected
+[    1.315159] usb usb2: New USB device found, idVendor=1d6b, idProduct=0003, bcdDevice= 6.18
+[    1.315170] usb usb2: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    1.315178] usb usb2: Product: xHCI Host Controller
+[    1.315185] usb usb2: Manufacturer: Linux 6.18.63-0-safecor-virt xhci-hcd
+[    1.315192] usb usb2: SerialNumber: 0000:00:00.0
+[    1.315314] hub 2-0:1.0: USB hub found
+[    1.315337] hub 2-0:1.0: 2 ports detected
+[    1.315950] xen:events: xen_bind_pirq_gsi_to_irq: returning irq 20 for gsi 16
+[    1.315969] xhci_hcd 0000:00:01.0: Xen PCI mapped GSI16 to IRQ20
+[    1.316471] xhci_hcd 0000:00:01.0: xHCI Host Controller
+[    1.316486] xhci_hcd 0000:00:01.0: new USB bus registered, assigned bus number 3
+[    1.317639] xhci_hcd 0000:00:01.0: hcc params 0x20007fc1 hci version 0x120 quirks 0x0000100200009810
+[    1.318849] xhci_hcd 0000:00:01.0: xHCI Host Controller
+[    1.318859] xhci_hcd 0000:00:01.0: new USB bus registered, assigned bus number 4
+[    1.318870] xhci_hcd 0000:00:01.0: Host supports USB 3.1 Enhanced SuperSpeed
+[    1.318995] usb usb3: New USB device found, idVendor=1d6b, idProduct=0002, bcdDevice= 6.18
+[    1.319006] usb usb3: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    1.319014] usb usb3: Product: xHCI Host Controller
+[    1.319021] usb usb3: Manufacturer: Linux 6.18.63-0-safecor-virt xhci-hcd
+[    1.319028] usb usb3: SerialNumber: 0000:00:01.0
+[    1.319185] hub 3-0:1.0: USB hub found
+[    1.319270] hub 3-0:1.0: 12 ports detected
+[    1.319896] usb usb4: New USB device found, idVendor=1d6b, idProduct=0003, bcdDevice= 6.18
+[    1.319910] usb usb4: New USB device strings: Mfr=3, Product=2, SerialNumber=1
+[    1.319921] usb usb4: Product: xHCI Host Controller
+[    1.319934] usb usb4: Manufacturer: Linux 6.18.63-0-safecor-virt xhci-hcd
+[    1.319947] usb usb4: SerialNumber: 0000:00:01.0
+[    1.320078] hub 4-0:1.0: USB hub found
+[    1.320146] hub 4-0:1.0: 4 ports detected
+[    1.575107] block xvdc: the capability attribute has been deprecated.
+[    1.663123] FAT-fs (xvdc2): utf8 is not a recommended IO charset for FAT filesystems, filesystem will be case sensitive!
+[    1.793321] EXT4-fs (xvdd): mounted filesystem 9287671b-8fb2-4c9e-bdad-b1aee71ec15b ro without journal. Quota mode: none.
+[    1.823773] usb 3-2: new high-speed USB device number 2 using xhci_hcd
+[    1.834869] /dev/xvdc1: Can't open blockdev
+[    2.194238] Mounting boot media: ok.
+ok.
+[    2.198410] Loading user settings from /media/xvdd/sys-usb.apkovl.tar.gz...
+ * Loading user settings from /media/xvdd/sys-usb.apkovl.tar.gz: [    2.212829] usb 3-2: New USB device found, idVendor=14cd, idProduct=1212, bcdDevice= 1.00
+[    2.212854] usb 3-2: New USB device strings: Mfr=1, Product=3, SerialNumber=2
+[    2.212867] usb 3-2: Product: Mass Storage Device
+[    2.212877] usb 3-2: Manufacturer: Generic
+[    2.212885] usb 3-2: SerialNumber: 121220160204
+[    2.213961] usb-storage 3-2:1.0: USB Mass Storage device detected
+[    2.214219] scsi host0: usb-storage 3-2:1.0
+[    2.222830] Loading user settings from /media/xvdd/sys-usb.apkovl.tar.gz: ok.
+ok.
+[    2.225294] Starting bootsplash...
+ * Starting bootsplash: [    2.227532] Starting bootsplash: ok.
+ok.
+fbsplash: can't open '/dev/fb0': No such file or directory
+[    2.266866] Installing packages to root filesystem...
+ * Installing packages to root filesystem: WARNING: opening /mnt/packages/alpine/x86_64/APKINDEX.tar.gz: No such file or directory
+( 1/28) Installing alpine-baselayout-data (3.7.2-r1)
+7  0%                                             8[0K( 2/28) Installing musl (1.2.6-r3)
+7  0%                                             8[0K7  1%                                             8[0K7  3% #                                           8[0K7  5% ##                                          8[0K7  7% ###                                         8[0K( 3/28) Installing busybox (1.37.0-r31)
+7  7% ###                                         8[0K7  8% ###                                         [    2.324864] usb 4-4: new SuperSpeed USB device number 2 using xhci_hcd
+8[0K7 10% ####                                        8[0K7 13% #####                                       8[0K7 15% ######                                      8[0K7 16% #######                                     8[0K  Executing busybox-1.37.0-r31.post-install
+7 16% #######                                     [    2.337548] usb 4-4: New USB device found, idVendor=0424, idProduct=5537, bcdDevice=60.80
+[    2.337568] usb 4-4: New USB device strings: Mfr=2, Product=3, SerialNumber=0
+[    2.337580] usb 4-4: Product: USB5537B
+[    2.337587] usb 4-4: Manufacturer: SMSC
+[    2.338997] hub 4-4:1.0: USB hub found
+[    2.339073] hub 4-4:1.0: 7 ports detected
+8[0K( 4/28) Installing busybox-binsh (1.37.0-r31)
+7 16% #######                                     8[0K7 17% #######                                     8[0K( 5/28) Installing alpine-baselayout (3.7.2-r1)
+7 17% #######                                     8[0K7 18% ########                                    8[0K  Executing alpine-baselayout-3.7.2-r1.pre-install
+7 18% ########                                    8[0K7 19% ########                                    8[0K  Executing alpine-baselayout-3.7.2-r1.post-install
+7 19% ########                                    8[0K( 6/28) Installing bridge (1.5-r5)
+7 19% ########                                    8[0K7 20% ########                                    8[0K( 7/28) Installing ifupdown-ng (0.13.0-r0)
+7 20% ########                                    8[0K7 21% #########                                   8[0K7 22% #########                                   8[0K( 8/28) Installing openrc-user (0.63.2-r0)
+7 22% #########                                   8[0K7 23% ##########                                  8[0K( 9/28) Installing libcap2 (2.78-r0)
+7 23% ##########                                  8[0K7 24% ##########                                  8[0K(10/28) Installing openrc (0.63.2-r0)
+7 24% ##########                                  8[0K7 25% ###########                                 8[0K7 27% ############                                8[0K7 29% ############                                8[0K  Executing openrc-0.63.2-r0.post-install
+7 29% ############                                8[0K(11/28) Installing alpine-conf (3.22.0-r0)
+7 29% ############                                8[0K7 30% #############                               8[0K7 31% #############                               8[0K(12/28) Installing alpine-keys (2.6-r0)
+7 31% #############                               8[0K7 32% ##############                              8[0K(13/28) Installing alpine-release (3.24.4-r0)
+7 32% ##############                              8[0K7 33% ##############                              8[0K(14/28) Installing libcrypto3 (3.5.9-r0)
+7 33% ##############                              8[0K7 34% ###############                             8[0K7 36% ################                            8[0K7 38% #################                           8[0K7 41% ##################                          8[0K7 43% ##################                          8[0K7 45% ###################                         8[0K7 47% ####################                        8[0K7 49% #####################                       8[0K7 51% ######################                      8[0K7 53% #######################                     8[0K7 55% ########################                    8[0K7 57% #########################                   8[0K7 59% ##########################                  8[0K7 61% ###########################                 8[0K7 63% ############################                8[0K7 66% #############################               8[0K(15/28) Installing libssl3 (3.5.9-r0)
+7 66% #############################               8[0K7 67% #############################               8[0K7 69% ##############################              8[0K7 71% ###############################             [    2.447761] usb 3-3: new high-speed USB device number 3 using xhci_hcd
+8[0K7 73% ################################            8[0K(16/28) Installing ssl_client (1.37.0-r31)
+7 73% ################################            8[0K7 74% ################################            8[0K(17/28) Installing zlib (1.4-r0)
+7 74% ################################            8[0K7 75% #################################           8[0K7 76% #################################           8[0K(18/28) Installing libapk (3.0.9-r0)
+7 76% #################################           8[0K7 77% ##################################          8[0K7 79% ##################################          8[0K7 79% ###################################         8[0K(19/28) Installing ca-certificates-bundle (20261020-r0)
+7 79% ###################################         8[0K7 80% ###################################         8[0K7 82% ####################################        8[0K(20/28) Installing apk-tools (3.0.9-r0)
+7 82% ####################################        8[0K7 83% ####################################        8[0K7 84% #####################################       8[0K(21/28) Installing mdev-conf (4.10-r0)
+7 84% #####################################       8[0K7 85% #####################################       8[0K(22/28) Installing busybox-mdev-openrc (1.37.0-r31)
+7 85% #####################################       8[0K7 86% ######################################      8[0K(23/28) Installing busybox-openrc (1.37.0-r31)
+7 86% ######################################      8[0K7 87% ######################################      8[0K(24/28) Installing busybox-suid (1.37.0-r31)
+7 87% ######################################      8[0K7 88% ######################################      8[0K7 88% #######################################     8[0K(25/28) Installing scanelf (1.3.9-r1)
+7 88% #######################################     8[0K7 89% #######################################     8[0K7 90% #######################################     8[0K(26/28) Installing musl-utils (1.2.6-r3)
+7 90% #######################################     8[0K7 91% ########################################    8[0K(27/28) Installing alpine-base (3.24.4-r0)
+7 91% ########################################    8[0K7 92% ########################################    8[0K(28/28) Installing openssl (3.5.9-r0)
+7 92% ########################################    8[0K7 93% #########################################   8[0K7 95% ##########################################  8[0K7 97% ##########################################  8[0K7 98% ########################################### 8[0K7100% ############################################8[0KExecuting busybox-1.37.0-r31.trigger
+OK: 10.5 MiB in 28 packages
+[    2.493152] Installing packages to root filesystem: ok.
+ok.
+
+
+   OpenRC 0.63.2 is starting up Linux 6.18.63-0-safecor-virt (x86_64) [XENU]
+
+ * /proc is already mounted
+ * Mounting /run ...[    2.571346] usb 3-3: New USB device found, idVendor=0424, idProduct=2137, bcdDevice=60.80
+[    2.571368] usb 3-3: New USB device strings: Mfr=1, Product=2, SerialNumber=0
+[    2.571380] usb 3-3: Product: USB2137B
+[    2.571388] usb 3-3: Manufacturer: SMSC
+ [ ok ]
+[    2.573212] hub 3-3:1.0: USB hub found
+[    2.573332] hub 3-3:1.0: 7 ports detected
+ * /run/openrc: creating directory
+ * /run/lock: creating directory
+ * /run/lock: correcting owner
+ * Mounting xenfs ... [ ok ]
+[    2.633960] usb 4-4.1: new SuperSpeed USB device number 3 using xhci_hcd
+[    2.647256] usb 4-4.1: Int endpoint with wBytesPerInterval of 8 in config 2 interface 0 altsetting 0 ep 131: setting to 16
+[    2.647891] usb 4-4.1: New USB device found, idVendor=0bda, idProduct=8153, bcdDevice=30.01
+[    2.647911] usb 4-4.1: New USB device strings: Mfr=1, Product=2, SerialNumber=6
+[    2.647924] usb 4-4.1: Product: USB 10/100/1000 LAN
+[    2.647935] usb 4-4.1: Manufacturer: Realtek
+[    2.647944] usb 4-4.1: SerialNumber: 000001
+[    2.759769] usb 3-4: new high-speed USB device number 4 using xhci_hcd
+ * Caching service dependencies ... [ ok ]
+ * Remounting devtmpfs on /dev ... [ ok ]
+ * Mounting /dev/mqueue ... [ ok ]
+ * Mounting modloop  ... * Verifying modloop
+ [ ok ]
+ * Mounting security filesystem ... [ ok ]
+ * Mounting debug filesystem ... [ ok ]
+ * Mounting trace filesystem ... [ ok ]
+ * Mounting persistent storage (pstore) filesystem ... [ ok ]
+ * Mounting bpf filesystem ... [ ok ]
+ * Starting busybox mdev ... [ ok ]
+ * Scanning hardware for mdev ... [ ok ]
+ * Loading hardware drivers ... [ ok ]
+ * Loading modules ... [ ok ]
+ * Checking local filesystems  ... [ ok ]
+ * Remounting filesystems ... [ ok ]
+ * Mounting local filesystems ... [ ok ]
+ * Configuring kernel parameters ... [ ok ]
+ * Creating user login records ... [ ok ]
+ * Cleaning /tmp directory ... [ ok ]
+ * Setting hostname to sys-usb from /etc/hostname ... [ ok ]
+ * Starting busybox syslog ... [ ok ]
+ * Finalizing Safecor initialization ...chmod: /mnt/packages: Read-only file system
+ALPINE [/mnt/packages/alpine]
+OK: 282 distinct packages available
+(  1/122) Installing libexpat (2.11.0-r0)
+7  0%                                             8[0K(  2/122) Installing libbz2 (1.0.8-r6)
+7  0%                                             8[0K(  3/122) Installing libffi (3.8.3-r0)
+7  0%                                             8[0K(  4/122) Installing xz-libs (5.8.5-r0)
+7  0%                                             8[0K(  5/122) Installing libgcc (15.2.0-r5)
+7  0%                                             8[0K7  1%                                             8[0K(  6/122) Installing libstdc++ (15.2.0-r5)
+7  1%                                             8[0K7  2%                                             8[0K7  2% #                                           8[0K7  3% #                                           8[0K(  7/122) Installing mpdecimal (4.0.1-r0)
+7  3% #                                           8[0K(  8/122) Installing ncurses-terminfo-base (6.6_p20260516-r0)
+7  3% #                                           8[0K7  4% #                                           8[0K(  9/122) Installing libncursesw (6.6_p20260516-r0)
+7  4% #                                           8[0K7  4% ##                                          8[0K( 10/122) Installing libpanelw (6.6_p20260516-r0)
+7  4% ##                                          8[0K( 11/122) Installing readline (8.3.3-r1)
+7  4% ##                                          8[0K7  5% ##                                          8[0K( 12/122) Installing sqlite-libs (3.54.1-r0)
+7  5% ##                                          8[0K7  6% ##                                          8[0K7  7% ###                                         8[0K( 13/122) Installing python3 (3.14.11-r0)
+7  7% ###                                         8[0K7  8% ###                                         8[0K7  9% ####                                        8[0K7 10% ####                                        8[0K7 11% ####                                        8[0K7 11% #####                                       8[0K7 12% #####                                       8[0K7 13% #####                                       8[0K7 13% ######                                      8[0K7 14% ######                                      8[0K7 15% ######                                      8[0K7 16% #######                                     8[0K7 17% #######                                     8[0K7 18% ########                                    8[0K7 19% ########                                    8[0K7 20% ########                                    8[0K7 20% #########                                   8[0K7 21% #########                                   8[0K7 22% #########                                   8[0K7 22% ##########                                  8[0K7 23% ##########                                  8[0K7 24% ##########                                  8[0K7 25% ###########                                 8[0K7 26% ###########                                 8[0K( 14/122) Installing gdbm (1.26-r0)
+7 26% ###########                                 8[0K( 15/122) Installing python3-ndbm (3.14.11-r0)
+7 26% ###########                                 8[0K( 16/122) Installing python3-pycache-pyc0 (3.14.11-r0)
+7 26% ###########                                 8[0K7 27% ###########                                 8[0K7 27% ############                                8[0K7 28% ############                                8[0K7 29% ############                                8[0K7 29% #############                               8[0K7 30% #############                               8[0K7 31% #############                               8[0K7 32% ##############                              8[0K7 33% ##############                              8[0K7 34% ##############                              8[0K7 34% ###############                             8[0K7 35% ###############                             8[0K7 36% ###############                             8[0K7 36% ################                            8[0K7 37% ################                            8[0K( 17/122) Installing pyc (3.14.11-r0)
+7 37% ################                            8[0K( 18/122) Installing python3-pyc (3.14.11-r0)
+7 37% ################                            8[0K( 19/122) Installing libevdev (1.13.6-r0)
+7 37% ################                            8[0K( 20/122) Installing py3-evdev (1.9.2-r1)
+7 37% ################                            8[0K7 38% ################                            8[0K( 21/122) Installing py3-evdev-pyc (1.9.2-r1)
+7 38% ################                            8[0K( 22/122) Installing py3-pyserial (3.5-r9)
+7 38% ################                            8[0K7 38% #################                           8[0K( 23/122) Installing py3-pyserial-pyc (3.5-r9)
+7 38% #################                           8[0K7 39% #################                           8[0K( 24/122) Installing py3-paho-mqtt2 (2.1.0-r0)
+7 39% #################                           8[0K( 25/122) Installing py3-paho-mqtt2-pyc (2.1.0-r0)
+7 39% #################                           8[0K7 40% #################                           8[0K( 26/122) Installing eudev-libs (3.2.14-r6)
+7 40% #################                           8[0K( 27/122) Installing py3-udev (0.24.4-r0)
+7 40% #################                           8[0K( 28/122) Installing py3-udev-pyc (0.24.4-r0)
+7 40% #################                           8[0K( 29/122) Installing py3-msgpack (1.1.2-r1)
+7 40% #################                           8[0K7 40% ##################                          8[0K7 41% ##################                          8[0K( 30/122) Installing py3-msgpack-pyc (1.1.2-r1)
+7 41% ##################                          8[0K( 31/122) Installing py3-psutil (7.2.2-r0)
+7 41% ##################                          8[0K( 32/122) Installing py3-psutil-pyc (7.2.2-r0)
+7 41% ##################                          8[0K7 42% ##################                          8[0K( 33/122) Installing dmidecode (3.7-r0)
+7 42% ##################                          8[0K( 34/122) Installing py3-inotify-simple (2.0.1-r1)
+7 42% ##################                          8[0K( 35/122) Installing py3-inotify-simple-pyc (2.0.1-r1)
+7 42% ##################                          8[0K( 36/122) Installing bash (5.3.9-r1)
+7 42% ##################                          8[0K7 43% ###################                         8[0K  Executing bash-5.3.9-r1.post-install
+7 43% ###################                         8[0K( 37/122) Installing zstd-libs (1.6.0-r1)
+7 43% ###################                         8[0K7 44% ###################                         8[0K( 38/122) Installing libelf (0.195-r0)
+7 44% ###################                         8[0K7 45% ###################                         8[0K( 39/122) Installing libmnl (1.0.5-r2)
+7 45% ###################                         8[0K( 40/122) Installing iproute2-minimal (7.0.0-r0)
+7 45% ###################                         8[0K7 45% ####################                        8[0K7 46% ####################                        8[0K( 41/122) Installing ifupdown-ng-iproute2 (0.13.0-r0)
+7 46% ####################                        8[0K( 42/122) Installing libxtables (1.8.13-r0)
+7 46% ####################                        8[0K( 43/122) Installing iproute2-tc (7.0.0-r0)
+7 46% ####################                        8[0K7 47% ####################                        8[0K( 44/122) Installing iproute2-ss (7.0.0-r0)
+7 47% ####################                        8[0K( 45/122) Installing iproute2 (7.0.0-r0)
+7 47% ####################                        8[0K7 47% #####################                       8[0K  Executing iproute2-7.0.0-r0.post-install
+7 47% #####################                       8[0K( 46/122) Installing acl-libs (2.3.2-r1)
+7 47% #####################                       8[0K7 48% #####################                       8[0K( 47/122) Installing popt (1.19-r4)
+7 48% #####################                       8[0K( 48/122) Installing logrotate (3.22.0-r0)
+7 48% #####################                       8[0K( 49/122) Installing logrotate-openrc (3.22.0-r0)
+7 48% #####################                       8[0K( 50/122) Installing brotli-libs (1.2.1-r0)
+7 48% #####################                       8[0K7 49% #####################                       8[0K( 51/122) Installing c-ares (1.34.9-r0)
+7 49% #####################                       8[0K7 50% ######################                      8[0K( 52/122) Installing libunistring (1.4.2-r0)
+7 50% ######################                      8[0K7 51% ######################                      8[0K( 53/122) Installing libidn2 (2.3.8-r0)
+7 51% ######################                      8[0K7 52% ######################                      8[0K7 52% #######################                     8[0K( 54/122) Installing nghttp2-libs (1.70.0-r0)
+7 52% #######################                     8[0K( 55/122) Installing libpsl (0.21.5-r3)
+7 52% #######################                     8[0K( 56/122) Installing libcurl (8.23.0-r0)
+7 52% #######################                     8[0K7 53% #######################                     8[0K( 57/122) Installing libintl (1.0-r0)
+7 53% #######################                     8[0K7 54% #######################                     8[0K( 58/122) Installing libeconf (0.8.3-r0)
+7 54% #######################                     8[0K( 59/122) Installing libblkid (2.42.3-r1)
+7 54% #######################                     8[0K7 54% ########################                    8[0K( 60/122) Installing libmount (2.42.3-r1)
+7 54% ########################                    8[0K7 55% ########################                    8[0K( 61/122) Installing pcre2 (10.49-r0)
+7 55% ########################                    8[0K( 62/122) Installing glib (2.88.4-r0)
+7 55% ########################                    8[0K7 56% ########################                    8[0K7 57% #########################                   8[0K7 58% #########################                   8[0K7 59% #########################                   8[0K7 59% ##########################                  8[0K7 60% ##########################                  8[0K( 63/122) Installing libcom_err (1.47.4-r0)
+7 60% ##########################                  8[0K( 64/122) Installing e2fsprogs-libs (1.47.4-r0)
+7 60% ##########################                  8[0K7 61% ##########################                  8[0K7 61% ###########################                 8[0K( 65/122) Installing lzo (2.10-r5)
+7 61% ###########################                 8[0K( 66/122) Installing libnl3 (3.11.0-r0)
+7 61% ###########################                 8[0K7 62% ###########################                 8[0K( 67/122) Installing libuuid (2.42.3-r1)
+7 62% ###########################                 8[0K( 68/122) Installing yajl (2.1.0-r9)
+7 62% ###########################                 8[0K7 63% ###########################                 8[0K( 69/122) Installing xen-libs (4.21.3-r4)
+7 63% ###########################                 8[0K7 63% ############################                8[0K7 64% ############################                8[0K( 70/122) Installing xen (4.21.3-r4)
+7 64% ############################                8[0K7 65% ############################                8[0K7 66% #############################               8[0K7 67% #############################               8[0K7 68% #############################               8[0K7 68% ##############################              8[0K7 69% ##############################              8[0K7 70% ##############################              8[0K7 70% ###############################             8[0K7 71% ###############################             8[0K7 72% ###############################             8[0K7 72% ################################            8[0K7 73% ################################            8[0K7 74% ################################            8[0K7 75% #################################           8[0K7 76% #################################           8[0K( 71/122) Installing xen-pyc (4.21.3-r4)
+7 76% #################################           8[0K( 72/122) Installing safecor-lib (2.1-r0)
+7 76% #################################           8[0K7 77% #################################           8[0K( 73/122) Installing libmd (1.2.0-r0)
+7 77% #################################           8[0K( 74/122) Installing libbsd (0.12.2-r0)
+7 77% #################################           8[0K7 77% ##################################          8[0K( 75/122) Installing skalibs-libs (2.15.0.0-r0)
+7 77% ##################################          8[0K( 76/122) Installing utmps-libs (0.1.3.3-r0)
+7 77% ##################################          8[0K( 77/122) Installing linux-pam (1.7.1-r2)
+7 77% ##################################          8[0K7 78% ##################################          8[0K( 78/122) Installing shadow (4.20.4-r0)
+7 78% ##################################          8[0K7 79% ##################################          8[0K7 79% ###################################         8[0K( 79/122) Installing openssh-keygen (10.3_p1-r2)
+7 79% ###################################         8[0K7 80% ###################################         8[0K( 80/122) Installing libedit (20260508.3.1-r1)
+7 80% ###################################         8[0K( 81/122) Installing openssh-client-common (10.3_p1-r2)
+7 80% ###################################         8[0K7 81% ###################################         8[0K7 81% ####################################        8[0K7 82% ####################################        8[0K( 82/122) Installing openssh-client-default (10.3_p1-r2)
+7 82% ####################################        8[0K7 83% ####################################        8[0K( 83/122) Installing fuse-common (3.18.3-r0)
+7 83% ####################################        8[0K( 84/122) Installing fuse-openrc (3.18.3-r0)
+7 83% ####################################        8[0K( 85/122) Installing fuse3-libs (3.18.3-r0)
+7 83% ####################################        8[0K( 86/122) Installing fuse3 (3.18.3-r0)
+7 83% ####################################        8[0K7 84% ####################################        8[0K( 87/122) Installing sshfs (3.7.6-r0)
+7 84% ####################################        8[0K7 84% #####################################       8[0K( 88/122) Installing cjson (1.7.19-r1)
+7 84% #####################################       8[0K( 89/122) Installing gmp (6.3.0-r4)
+7 84% #####################################       8[0K7 85% #####################################       8[0K( 90/122) Installing nettle (3.10.2-r0)
+7 85% #####################################       8[0K( 91/122) Installing libtasn1 (4.21.0-r0)
+7 85% #####################################       8[0K7 86% #####################################       8[0K( 92/122) Installing p11-kit (0.26.2-r0)
+7 86% #####################################       8[0K7 86% ######################################      8[0K7 87% ######################################      8[0K( 93/122) Installing gnutls (3.8.14-r0)
+7 87% ######################################      8[0K7 88% ######################################      8[0K7 88% #######################################     8[0K7 89% #######################################     8[0K( 94/122) Installing libmicrohttpd (1.0.5-r0)
+7 89% #######################################     8[0K( 95/122) Installing mosquitto-libs (2.1.2-r1)
+7 89% #######################################     8[0K7 90% #######################################     8[0K( 96/122) Installing libwebsockets (4.3.5-r2)
+7 90% #######################################     8[0K( 97/122) Installing mosquitto (2.1.2-r1)
+7 90% #######################################     8[0K  Executing mosquitto-2.1.2-r1.pre-install
+7 90% #######################################     8[0K7 91% ########################################    8[0K( 98/122) Installing mosquitto-openrc (2.1.2-r1)
+7 91% ########################################    8[0K( 99/122) Installing socat (1.8.1.3-r0)
+7 91% ########################################    8[0K7 92% ########################################    8[0K(100/122) Installing doas (6.8.2-r8)
+7 92% ########################################    8[0K(101/122) Installing safecor-domu-base (2.0-r2)
+7 92% ########################################    8[0K  Executing safecor-domu-base-2.0-r2.post-install
+7 92% ########################################    8[0K  * Create the safecor group
+7 92% ########################################    8[0K  * addgroup: group 'safecor' in use
+7 92% ########################################    8[0K  * Set permissions on /mnt/storage
+7 92% ########################################    8[0K  * Mount temp disk on /tmp if required
+7 92% ########################################    8[0K  * mount: mounting LABEL=TMPFILE on /tmp failed: No such file or directory
+7 92% ########################################    8[0K  * Activate swap if needed
+7 92% ########################################    8[0K  * Enable direct mount service
+7 92% ########################################    8[0K  *  * service direct-mount added to runlevel default
+7 92% ########################################    8[0K  * Enable restart monitor service
+7 92% ########################################    8[0K  *  * service restart-monitor added to runlevel default
+7 92% ########################################    8[0K  * Enable vchan servers
+7 92% ########################################    8[0K  *  * service setup-vchan added to runlevel default
+7 92% ########################################    8[0K  *  * Starting vchan clients ... [ ok ]
+7 92% ########################################    8[0K(102/122) Installing udev-init-scripts (35-r1)
+7 92% ########################################    8[0K7 93% ########################################    8[0K(103/122) Installing udev-init-scripts-openrc (35-r1)
+7 93% ########################################    8[0K7 93% #########################################   8[0K(104/122) Installing kmod-libs (34.2-r1)
+7 93% #########################################   8[0K(105/122) Installing eudev (3.2.14-r6)
+7 93% #########################################   8[0K7 94% #########################################   8[0K(106/122) Installing eudev-openrc (3.2.14-r6)
+7 94% #########################################   8[0K(107/122) Installing fuse3-udev (3.18.3-r0)
+7 94% #########################################   8[0K(108/122) Installing lz4-libs (1.10.0-r1)
+7 94% #########################################   8[0K(109/122) Installing libarchive (3.8.11-r0)
+7 94% #########################################   8[0K7 95% #########################################   8[0K7 95% ##########################################  8[0K(110/122) Installing fuse-archive (1.22-r0)
+7 95% ##########################################  8[0K(111/122) Installing coreutils-env (9.11-r0)
+7 95% ##########################################  8[0K7 96% ##########################################  8[0K(112/122) Installing coreutils-fmt (9.11-r0)
+7 96% ##########################################  8[0K(113/122) Installing coreutils-sha512sum (9.11-r0)
+7 96% ##########################################  8[0K(114/122) Installing libattr (2.5.2-r2)
+7 96% ##########################################  8[0K(115/122) Installing coreutils (9.11-r0)
+7 96% ##########################################  8[0K7 97% ##########################################  8[0K7 97% ########################################### 8[0K7 98% ########################################### 8[0K(116/122) Installing ntfs-3g-libs (2026.2.25-r0)
+7 98% ########################################### 8[0K(117/122) Installing ntfs-3g (2026.2.25-r0)
+7 98% ########################################### 8[0K(118/122) Installing openssh-sftp-server (10.3_p1-r2)
+7 98% ########################################### 8[0K7 99% ########################################### 8[0K(119/122) Installing bubblewrap (0.12.0-r0)
+7 99% ########################################### 8[0K(120/122) Installing libcap-ng (0.8.5-r2)
+7 99% ########################################### 8[0K(121/122) Installing setpriv (2.42.3-r1)
+7 99% ########################################### 8[0K(122/122) Installing safecor-sys-usb (2.0-r6)
+7 99% ########################################### 8[0K  Installing file to etc/modules.apk-new
+7 99% ########################################### 8[0K  Executing safecor-sys-usb-2.0-r6.post-install
+7 99% ########################################### 8[0K  * modprobe: module xen_gnttab not found in modules.dep
+7 99% ########################################### 8[0K  * **** Creating service accounts
+7 99% ########################################### 8[0K  * addgroup: group 'safecor' in use
+7 99% ########################################### 8[0K  * **** Set permissions on Xen serial devices
+7 99% ########################################### 8[0K  *  * service safecor-sys-usb-controller added to runlevel boot
+7 99% ########################################### 8[0K  *  * Starting Safecor sys-usb controller ... [ ok ]
+7 99% ########################################### 8[0K  *  * rc-update: setup-vchan already installed in runlevel `default'; skipping
+7 99% ########################################### 8[0K  *  * WARNING: setup-vchan has already been started
+7 99% ########################################### 8[0K  * Start udev service
+7 99% ########################################### 8[0K  *  * service udev added to runlevel boot
+7 99% ########################################### 8[0K  *  * Starting udev ... [ ok ]
+7 99% ########################################### 8[0K  * Apply hardening
+7 99% ########################################### 8[0K  * Hardening finished
+7 99% ########################################### 8[0K  * vm.vfs_cache_pressure = 200
+7 99% ########################################### 8[0K  * vm.compaction_proactiveness = 100
+7 99% ########################################### 8[0K7100% ############################################8[0KExecuting busybox-1.37.0-r31.trigger
+Executing glib-2.88.4-r0.trigger
+Executing eudev-3.2.14-r6.trigger
+7[syncing disks...]8[0KOK: 112.7 MiB in 150 packages
+7[syncing disks...]8[0KOK: 112.7 MiB in 150 packages
+ [ ok ]
+ * Caching service dependencies ... [ ok ]
+ * Setting up direct USB mount ... [ ok ]
+ * Starting restart monitor ... [ ok ]
+
+Welcome to Alpine Linux 3.24
+Kernel 6.18.63-0-safecor-virt on x86_64 (/dev/hvc0)
+
+sys-usb login: 
+Welcome to Alpine Linux 3.24
+Kernel 6.18.63-0-safecor-virt on x86_64 (/dev/hvc0)
+
+sys-usb login: root
+Welcome to Alpine!
+
+The Alpine Wiki contains a large amount of how-to guides and general
+information about administrating Alpine systems.
+See <https://wiki.alpinelinux.org/>.
+
+You can setup the system with the command: setup-alpine
+
+You may change this message by editing /etc/motd.
+
+sys-usb:~# [6n
+sys-usb:~# [6necho ===VERSION===
+===VERSION===
+sys-usb:~# [6napk info -v safecor-sys-usb
+safecor-sys-usb: Safecor - USB proxy virtual machine
+safecor-sys-usb: https://www.alefbet.net/
+safecor-sys-usb: 23 KiB
+safecor-sys-usb: Safecor - USB proxy virtual machine
+safecor-sys-usb: https://www.alefbet.net/
+safecor-sys-usb: 27 KiB
+safecor-sys-usb: Safecor - USB proxy virtual machine
+safecor-sys-usb: https://www.alefbet.net/
+safecor-sys-usb: 27 KiB
+sys-usb:~# [6necho ===PROC===
+===PROC===
+sys-usb:~# [6nps w | grep -E "controller|safecor" | grep -v grep
+ 2301 mosquitt  0:00 /usr/sbin/mosquitto -c /usr/lib/safecor/etc/mosquitto.conf
+ 2311 root      0:00 /usr/bin/vchan-socket-proxy -m client 0 /local/domain/system/vchan/sys-usb/input /var/run/safecor/input.sock
+ 2317 root      0:00 /usr/bin/vchan-socket-proxy -m client 0 /local/domain/system/vchan/sys-usb/tty /var/run/safecor/tty.sock
+ 2416 svc-sys-  0:00 /usr/bin/python3 /usr/lib/safecor/bin/safecor-sys-usb-controller.py
+ 2895 svc-rest  0:00 /usr/bin/python3 /usr/lib/safecor/bin/start-restart-monitor.py
+ 3916 root      0:00 /usr/bin/socat UNIX-LISTEN:/var/run/safecor/direct-mount/vchan-saphir-av-clamav.sock,fork EXEC:"/usr/lib/safecor/tmp/sandbox-saphir-av-clamav"
+ 3924 root      0:00 /usr/bin/vchan-socket-proxy -m server 3 /local/domain/system/vchan/saphir-av-clamav/sftp /var/run/safecor/direct-mount/vchan-saphir-av-clamav.sock
+ 4785 root      0:00 /usr/bin/socat UNIX-LISTEN:/var/run/safecor/direct-mount/vchan-saphir-av-eset.sock,fork EXEC:"/usr/lib/safecor/tmp/sandbox-saphir-av-eset"
+ 4789 root      0:00 /usr/bin/vchan-socket-proxy -m server 4 /local/domain/system/vchan/saphir-av-eset/sftp /var/run/safecor/direct-mount/vchan-saphir-av-eset.sock
+ 4816 root      0:00 /usr/bin/socat UNIX-LISTEN:/var/run/safecor/direct-mount/vchan-saphir-av-clamav.sock,fork EXEC:"/usr/lib/safecor/tmp/sandbox-saphir-av-clamav"
+ 4817 root      0:00 /usr/bin/socat UNIX-LISTEN:/var/run/safecor/direct-mount/vchan-saphir-av-eset.sock,fork EXEC:"/usr/lib/safecor/tmp/sandbox-saphir-av-eset"
+ 4818 root      0:00 /usr/bin/bwrap --tmpfs / --dir /media/usb --ro-bind /media/usb /media/usb --dir /etc --ro-bind /var/run/safecor/direct-mount/sftp-sandbox-passwd /etc/passwd --dir /bin --ro-bind /bin/setpriv /bin/setpriv --dir /lib --ro-bind /lib/ld-musl-x86_64.so.1 /lib/ld-musl-x86_64.so.1 --dir /usr --dir /usr/lib --ro-bind /usr/lib/libcap-ng.so.0 /usr/lib/libcap-ng.so.0 --ro-bind /usr/lib/libeconf.so.0 /usr/lib/libeconf.so.0 --dir /usr/lib/ssh --ro-bind /usr/lib/ssh/sftp-server /usr/lib/ssh/sftp-server --cap-drop ALL --cap-add CAP_SETUID --cap-add CAP_SETGID --cap-add CAP_SETPCAP --dev /dev --unshare-pid --unshare-ipc --unshare-uts --unshare-net --die-with-parent --chdir /media/usb -- /bin/setpriv --reuid 1002 --regid 2000 --clear-groups --no-new-privs /usr/lib/ssh/sftp-server -u 077 -R
+ 4819 root      0:00 /usr/bin/bwrap --tmpfs / --dir /media/usb --ro-bind /media/usb /media/usb --dir /etc --ro-bind /var/run/safecor/direct-mount/sftp-sandbox-passwd /etc/passwd --dir /bin --ro-bind /bin/setpriv /bin/setpriv --dir /lib --ro-bind /lib/ld-musl-x86_64.so.1 /lib/ld-musl-x86_64.so.1 --dir /usr --dir /usr/lib --ro-bind /usr/lib/libcap-ng.so.0 /usr/lib/libcap-ng.so.0 --ro-bind /usr/lib/libeconf.so.0 /usr/lib/libeconf.so.0 --dir /usr/lib/ssh --ro-bind /usr/lib/ssh/sftp-server /usr/lib/ssh/sftp-server --cap-drop ALL --cap-add CAP_SETUID --cap-add CAP_SETGID --cap-add CAP_SETPCAP --dev /dev --unshare-pid --unshare-ipc --unshare-uts --unshare-net --die-with-parent --chdir /media/usb -- /bin/setpriv --reuid 1002 --regid 2000 --clear-groups --no-new-privs /usr/lib/ssh/sftp-server -u 077 -R
+ 4820 root      0:00 /usr/bin/bwrap --tmpfs / --dir /media/usb --ro-bind /media/usb /media/usb --dir /etc --ro-bind /var/run/safecor/direct-mount/sftp-sandbox-passwd /etc/passwd --dir /bin --ro-bind /bin/setpriv /bin/setpriv --dir /lib --ro-bind /lib/ld-musl-x86_64.so.1 /lib/ld-musl-x86_64.so.1 --dir /usr --dir /usr/lib --ro-bind /usr/lib/libcap-ng.so.0 /usr/lib/libcap-ng.so.0 --ro-bind /usr/lib/libeconf.so.0 /usr/lib/libeconf.so.0 --dir /usr/lib/ssh --ro-bind /usr/lib/ssh/sftp-server /usr/lib/ssh/sftp-server --cap-drop ALL --cap-add CAP_SETUID --cap-add CAP_SETGID --cap-add CAP_SETPCAP --dev /dev --unshare-pid --unshare-ipc --unshare-uts --unshare-net --die-with-parent --chdir /media/usb -- /bin/setpriv --reuid 1002 --regid 2000 --clear-groups --no-new-privs /usr/lib/ssh/sftp-server -u 077 -R
+ 4821 root      0:00 /usr/bin/bwrap --tmpfs / --dir /media/usb --ro-bind /media/usb /media/usb --dir /etc --ro-bind /var/run/safecor/direct-mount/sftp-sandbox-passwd /etc/passwd --dir /bin --ro-bind /bin/setpriv /bin/setpriv --dir /lib --ro-bind /lib/ld-musl-x86_64.so.1 /lib/ld-musl-x86_64.so.1 --dir /usr --dir /usr/lib --ro-bind /usr/lib/libcap-ng.so.0 /usr/lib/libcap-ng.so.0 --ro-bind /usr/lib/libeconf.so.0 /usr/lib/libeconf.so.0 --dir /usr/lib/ssh --ro-bind /usr/lib/ssh/sftp-server /usr/lib/ssh/sftp-server --cap-drop ALL --cap-add CAP_SETUID --cap-add CAP_SETGID --cap-add CAP_SETPCAP --dev /dev --unshare-pid --unshare-ipc --unshare-uts --unshare-net --die-with-parent --chdir /media/usb -- /bin/setpriv --reuid 1002 --regid 2000 --clear-groups --no-new-privs /usr/lib/ssh/sftp-server -u 077 -R
+ 5172 root      0:00 sh -c while true; do         while [ ! -S /var/run/safecor/tty.sock ]; do sleep 2; done         socat /dev/ttyUSB0,raw,echo=0,b115200 UNIX-CONNECT:/var/run/safecor/tty.sock         sleep 1     done safecor-tty-tunnel /dev/ttyUSB0
+ 5173 root      0:00 socat /dev/ttyUSB0,raw,echo=0,b115200 UNIX-CONNECT:/var/run/safecor/tty.sock
+sys-usb:~# [6necho ===ETIME===
+===ETIME===
+sys-usb:~# [6nps -o pid,etime,user,args -p $(pgrep -f safecor-sys-usb-controller.py
+ | head -1) 2>&1
+ps: unrecognized option: p
+BusyBox v1.37.0 (2026-01-10 15:38:28 UTC) multi-call binary.
+
+Usage: ps [-o COL1,COL2=HEADER] [-T]
+
+Show list of processes
+
+	-o COL1,COL2=HEADER	Select columns for display
+	-T			Show threads
+sys-usb:~# [6necho ===MINFREE===
+===MINFREE===
+sys-usb:~# [6ncat /proc/sys/vm/min_free_kbytes
+2520
+sys-usb:~# [6necho ===SWAPS===
+===SWAPS===
+sys-usb:~# [6ncat /proc/swaps
+Filename				Type		Size		Used		Priority
+/dev/zram0                              partition	204796		0		100
+sys-usb:~# [6necho ===MEMINFO===
+===MEMINFO===
+sys-usb:~# [6ngrep -E "MemFree|MemAvailable|SwapTotal|SwapFree|SwapCached" /proc/me
+minfo
+MemFree:           81744 kB
+MemAvailable:     164372 kB
+SwapCached:            0 kB
+SwapTotal:        204796 kB
+SwapFree:         204796 kB
+sys-usb:~# [6necho ===ZRAM===
+===ZRAM===
+sys-usb:~# [6ncat /sys/block/zram0/comp_algorithm 2>&1
+lzo-rle lzo [lz4] zstd 
+sys-usb:~# [6ncat /sys/block/zram0/disksize 2>&1
+209715200
+sys-usb:~# [6ncat /sys/block/zram0/mm_stat 2>&1
+    4096       63    20480        0    20480        0        0        0        0
+sys-usb:~# [6necho ===VMSTAT===
+===VMSTAT===
+sys-usb:~# [6ngrep -E "oom_kill|allocstall|pgscan|pgsteal" /proc/vmstat
+allocstall_dma 0
+allocstall_dma32 0
+allocstall_normal 0
+allocstall_movable 0
+pgsteal_kswapd 0
+pgsteal_direct 0
+pgsteal_khugepaged 0
+pgsteal_proactive 0
+pgscan_kswapd 0
+pgscan_direct 0
+pgscan_khugepaged 0
+pgscan_proactive 0
+pgscan_direct_throttle 0
+pgscan_anon 0
+pgscan_file 0
+pgsteal_anon 0
+pgsteal_file 0
+oom_kill 0
+sys-usb:~# [6necho ===DMESG_OOM===
+===DMESG_OOM===
+sys-usb:~# [6ndmesg | grep -i -E "oom|out of memory" | tail -10
+sys-usb:~# [6necho ===DMESG_ZRAM===
+===DMESG_ZRAM===
+sys-usb:~# [6ndmesg | grep -i zram
+[    6.905841] zram: Added device: zram0
+[    6.926212] zram0: detected capacity change from 0 to 409600
+[    6.930022] Adding 204796k swap on /dev/zram0.  Priority:100 extents:1 across:204796k SS
+sys-usb:~# [6necho ===DMESG_HEAD===
+===DMESG_HEAD===
+sys-usb:~# [6ndmesg | head -3
+[    0.000000] Linux version 6.18.63-0-safecor-virt (builder@7e229c869aac) (cc (Alpine 15.2.0) 15.2.0, GNU ld (GNU Binutils) 2.45.1) #1-Alpine SMP PREEMPT_DYNAMIC 2026-11-14 16:57:34
+[    0.000000] Command line: console=hvc0 alpine_dev=xvdc:iso9660 apkovl=/media/xvdd/sys-usb.apkovl.tar.gz modules=loop,squashfs,ext4,xen_blkfront,sd-mod,usb-storage
+[    0.000000] ACPI in unprivileged domain disabled
+sys-usb:~# [6necho ===DMESG_TAIL===
+===DMESG_TAIL===
+sys-usb:~# [6ndmesg | tail -2
+[    7.969299] ntfs3(sda2): try to read out of volume at offset 0x25aca7c00
+[    7.969898] fuseblk: Unknown parameter 'uid'
+sys-usb:~# [6necho ===UPTIME===
+===UPTIME===
+sys-usb:~# [6ncat /proc/uptime
+85.71 143.12
+sys-usb:~# [6nuptime
+ 16:55:02 up 1 min,  0 users,  load average: 0.55, 0.28, 0.10
+sys-usb:~# [6necho ===CTRLLOG===
+===CTRLLOG===
+sys-usb:~# [6ntail -15 /var/log/safecor/sys-usb-controller.log 2>&1
+2026-12-17T16:53:43 sys-usb controller started (pid 2416)
+sys-usb:~# [6necho ===DMLOG===
+===DMLOG===
+sys-usb:~# [6ntail -15 /var/log/safecor/direct-mount.log 2>&1
+2026-12-17 16:53:44 Starting the SFTP channel for saphir-av-clamav (domid 3, mode ro)
+2026-12-17 16:53:44 Direct_mount domains determined: ['saphir-av-clamav', 'saphir-av-eset']
+2026-12-17 16:53:44 Channel for saphir-av-clamav is dead (domid 3), restarting
+2026-12-17 16:53:47 Starting the SFTP channel for saphir-av-clamav failed (liveness verification)
+2026-12-17 16:53:47 Starting the SFTP channel for saphir-av-eset (domid 4, mode ro)
+2026-12-17 16:53:48 Channel for saphir-av-clamav restarted successfully (domid 3)
+2026-12-17 16:53:48 Missing channel for saphir-av-eset (domid 4), starting
+2026-12-17 16:53:49 Starting the SFTP channel for saphir-av-eset failed (liveness verification)
+2026-12-17 16:53:49 SFTP channel start completed with failures: saphir-av-clamav, saphir-av-eset — component stays STARTING
+2026-12-17 16:53:50 Channel for saphir-av-eset started (domid 4)
+2026-12-17 16:53:50 All SFTP channels are alive — component READY
+2026-12-17 16:53:50 Direct USB mount component state -> ready
+sys-usb:~# [6necho ===SVCSTATUS===
+===SVCSTATUS===
+sys-usb:~# [6nrc-service safecor-sys-usb-controller status 2>&1
+ [1m[32m*[m status: started[K
+sys-usb:~# [6necho ===CORES===
+===CORES===
+sys-usb:~# [6nls -la /var/log/safecor/cores/ 2>&1
+total 0
+drwxrwx--- 2 svc-sys-usb-controller safecor  40 Dec 17 16:53 .
+drwxr-xr-x 3 root                   root    120 Dec 17 16:53 ..
+sys-usb:~# [6necho ===DF===
+===DF===
+sys-usb:~# [6ndf -h / 2>&1 | tail -1
+tmpfs           382M  119M  264M  32% /
+sys-usb:~# [6necho ===DONE===
+===DONE===
+sys-usb:~# [6n

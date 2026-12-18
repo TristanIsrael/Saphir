@@ -1,0 +1,31 @@
+EXP-010 — saphir-av-eset (domid 4): console probe, DMM real state vs pidfile
+Date: 2026-12-16 ~21:25 Dom0 real time. Console: login prompt shown -> 'root' sent -> no
+password prompt -> shell 'saphir-av-eset:~#' (root, no password — confirms Q4 answer).
+Note: a stale `xenconsole 4` (PID 17319, parent 17314) lingered on Dom0 from an earlier
+failed probe attempt; the new probe (console_probe2.py) still connected fine (xenconsoled
+PID 4117 healthy).
+
+=== /etc/init.d/direct-mount status ===
+ * status: started
+
+=== pidfile vs process ===
+/var/run/safecor-direct-mount.pid = 2725
+/proc/2725 present -> DMM_ALIVE (start-direct-mount.py running)
+ps: direct-mount/vchan processes consistent with the pidfile.
+
+=== DMM logs (messages, DomU clock ~1h behind Dom0) ===
+direct-mount-manager connected to MQTT ~16:42:13 DomU = 17:42:13.715 Dom0
+= exactly the boot-timeline "direct_mount enabled" for eset. No errors after.
+
+=== dmesg OOM/segfault === no matches.
+
+=== /media/usb ===
+/media/usb present, EMPTY. No usb/media/fuse mount.
+=> Same as clamav: no USB disk inserted, nothing to mount; mounting occurs on disk events only.
+
+Bonus: eset /var/log/messages records "root login on 'hvc0'" at 21:10:27 / 21:13:27 Dom0 —
+the OLD failed probes DID reach the login prompt; the earlier "login blocked" conclusion was
+a METHOD ERROR (probe.py had no login flow, fixed timers only).
+
+Verdict Q4 (eset): DMM REAL vs pidfile = CONSISTENT, process ALIVE, status honest.
+No crash, no OOM. /media/usb empty is expected (no media).

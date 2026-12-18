@@ -1,0 +1,99 @@
+# EXP-006 — auth.log deploy-session enumeration (report-finalization session)
+# Executed: 2026-12-17 ~21:00 CET (wall). Appliance: saphir (Dom0). Read-only.
+# NOTE: auth.log timestamps = wall clock - 1h (see clock reconciliation in findings.md).
+# Command pattern:
+#   SSHPASS='admin' sshpass -e ssh -o PreferredAuthentications=password -o PubkeyAuthentication=no admin@saphir '<cmds>'
+# Exit status: 0 (after one rc=255 flake retried).
+
+=== date / auth.log size ===
+Thu Dec 17 21:00:50 CET 2026
+3796 /var/log/auth.log
+
+=== ALL reboot-domain.sh references in auth.log (grep -n "reboot-domain.sh") ===
+2580:2026-12-16 21:57:57 notice sudo[19656]:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/cat /usr/lib/safecor/bin/reboot-domain.sh
+2592:2026-12-16 21:58:20 notice sudo:    admin : (command continued) /usr/lib/safecor/bin/reboot-domain.sh /usr/lib/safecor/bin/reindex-and-sign-repository.sh /usr/lib/safecor/bin/rotate-screen.py /usr/lib/safecor/bin/set-xenstore-permissions.sh /usr/lib/safecor/bin/setup-alpine-repositories.sh /usr/lib/safecor/bin/setup-xen-environment.sh /usr/lib/safecor/bin/show-logs.sh /usr/lib/safecor/bin/show-messages.sh /usr/lib/safecor/bin/start-business-domain.sh /usr/lib/safecor/bin/start-mqtt-logger.sh /usr/lib/safecor/bin/start-safecor-core-controller.py /usr/lib/safecor/bin/start-sys-usb.sh /usr/lib/safecor/bin/write-screen-information-to-xenstore.py
+2617:2026-12-16 22:01:17 notice sudo[19885]:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/cat /usr/lib/safecor/bin/reboot-domain.sh
+2738:2026-12-16 22:05:33 notice sudo[20684]:    admin : PWD=/home/admin ; USER=root ; COMMAND=/usr/lib/safecor/bin/reboot-domain.sh sys-usb
+2789:2026-12-16 22:13:18 notice sudo[21517]:    admin : PWD=/home/admin ; USER=root ; COMMAND=/usr/lib/safecor/bin/reboot-domain.sh sys-usb
+3261:2026-12-17 17:09:44 notice sudo[8689]:    admin : PWD=/home/admin ; USER=root ; COMMAND=/usr/lib/safecor/bin/reboot-domain.sh sys-usb
+3307:2026-12-17 17:15:34 notice sudo[9797]:    admin : PWD=/home/admin ; USER=root ; COMMAND=/usr/lib/safecor/bin/reboot-domain.sh sys-usb
+3343:2026-12-17 17:21:31 notice sudo[10784]:    admin : PWD=/home/admin ; USER=root ; COMMAND=/usr/lib/safecor/bin/reboot-domain.sh sys-usb
+3752:2026-12-17 19:58:36 notice sudo[24838]:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/cat /usr/lib/safecor/bin/reboot-domain.sh
+3797:2026-12-17 20:00:50 notice sudo[25123]:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/grep -n reboot-domain.sh /var/log/auth.log
+# Interpretation:
+# - Only 3 ACTUAL "reboot-domain.sh sys-usb" invocations on Dec 17: auth.log 17:09:44 / 17:15:34 / 17:21:31
+#   = wall 18:09:44 / 18:15:34 / 18:21:31 -> the LAST 3 reboots of the 8-restart burst.
+# - Dec 16 had 2 actual reboots (22:05:33, 22:13:18) during prior bench work; then an ~18h quiet period.
+# - 19:58:36 / 20:00:50 entries = investigator reads during this investigation (cat/grep only).
+
+=== First Dec-17 activity + window auth.log 16:30-17:09 (sed 3041,3180 + 3180,3262, sshd noise filtered) ===
+# Session origin (line 3037):
+3037:2026-12-17 16:30:29 info sshd-session[30525]: Accepted password for admin from 100.66.169.3 port 53815 ssh2
+3038:2026-12-17 16:30:29 notice sudo[30531]:    admin : PWD=/home/admin ; USER=root ; COMMAND=/bin/bash -s
+# ... window content (sshd connect/disconnect lines filtered out) ...
+2026-12-17 16:30:41 notice sudo[30558]:  COMMAND=/bin/bash -s
+2026-12-17 16:32:00 info sshd-session[30622]: Failed password for admin from 100.66.169.3 (x2, preauth close)
+2026-12-17 16:32:11 notice sudo[30639]:  COMMAND=/bin/bash -s
+2026-12-17 16:33:00 notice sudo[30685]:  COMMAND=/bin/bash -s
+2026-12-17 16:33:23 notice sudo[30727]:  COMMAND=/bin/bash -s
+2026-12-17 16:33:24 notice sudo[30740]:  COMMAND=/bin/sh /tmp/deploy290r6.sh
+2026-12-17 16:33:36..16:34:13  x7  COMMAND=/bin/bash -s
+2026-12-17 16:35:21 notice sudo[31011]:  COMMAND=/bin/bash -s
+2026-12-17 16:35:25 notice sudo[31033]:  COMMAND=/bin/bash -s
+2026-12-17 16:36:15 notice sudo[31449]:  COMMAND=/bin/bash -s
+2026-12-17 16:36:26 notice sudo[31548]:  COMMAND=/usr/bin/python3 /tmp/console-interact.py sys-usb @/tmp/steps-t6-empty.txt 90
+2026-12-17 16:39:10 notice sudo[31680]:  COMMAND=console-interact.py sys-usb @/tmp/steps-t6-check_one.txt 45
+2026-12-17 16:40:29 notice sudo[31748]:  COMMAND=console-interact.py sys-usb @/tmp/steps-t6-proc_one.txt 25
+2026-12-17 16:40:59 notice sudo[31779]:  COMMAND=/bin/bash -s
+2026-12-17 16:42:07 notice sudo[31850]:  COMMAND=/bin/bash -s
+2026-12-17 16:42:12 err getty[31889]: can't open '/var/run/safecor/tty-admin': No such file or directory
+2026-12-17 16:43:53 notice sudo[32395]:  COMMAND=console-interact.py sys-usb @/tmp/steps-t6-check_one.txt 60
+2026-12-17 16:45:05 notice sudo[32454]:  COMMAND=/bin/bash -s
+2026-12-17 16:45:27 notice sudo[32477]:  COMMAND=/bin/bash -s
+2026-12-17 16:45:33 err getty[32516]: can't open '/var/run/safecor/tty-admin': No such file or directory
+2026-12-17 16:46:59 notice sudo[572]:    COMMAND=console-interact.py sys-usb @/tmp/steps-t6-check_one.txt 60
+2026-12-17 16:48:08..16:50:03  x6  COMMAND=/bin/bash -s
+2026-12-17 16:50:09 err getty[855]: can't open '/var/run/safecor/tty-admin': No such file or directory
+2026-12-17 16:51:35 notice sudo[1287]:   COMMAND=console-interact.py sys-usb @/tmp/steps-t6-check_one.txt 60
+2026-12-17 16:52:36 (session disconnect)
+2026-12-17 16:52:46 / 16:52:54 / 16:55:33-34  COMMAND=/bin/bash -s (x3)
+2026-12-17 16:53:00 err getty[1492]: can't open '/var/run/safecor/tty-admin': No such file or directory
+2026-12-17 16:54:27 notice sudo[2016]:   COMMAND=console-interact.py sys-usb @/tmp/steps-t6-check_one.txt 60
+2026-12-17 17:06:18 notice sudo[3530]:   COMMAND=/usr/sbin/xl list
+2026-12-17 17:07:39 notice sudo[5655]:   COMMAND=/bin/grep -c zram /var/log/safecor/messages.log
+2026-12-17 17:08:33 info sshd-session[6957]: Failed password for admin (x2)
+2026-12-17 17:08:39 notice sudo[7132]:   COMMAND=/bin/sh /tmp/deploy290r7.sh
+2026-12-17 17:08:58 notice sudo[7608]:   COMMAND=/usr/bin/unsquashfs -l /usr/lib/safecor/packages.squashfs
+2026-12-17 17:08:58 notice sudo[7612]:   COMMAND=/bin/tar -xzOf /usr/lib/safecor/packages/alpine/x86_64/APKINDEX.tar.gz APKINDEX
+2026-12-17 17:09:06 / 17:09:08  COMMAND=/usr/bin/unsquashfs -l /usr/lib/safecor/packages.squashfs.r7tmp (x2)
+2026-12-17 17:09:16 notice sudo[8030]:   COMMAND=/bin/mkdir -p /tmp/r7verify
+2026-12-17 17:09:16 notice sudo[8033]:   COMMAND=/bin/mount -o loop,ro /usr/lib/safecor/packages.squashfs.r7tmp /tmp/r7verify
+2026-12-17 17:09:17 notice sudo[8043]:   COMMAND=/bin/tar -xzOf /tmp/r7verify/alpine/x86_64/APKINDEX.tar.gz APKINDEX
+2026-12-17 17:09:17 notice sudo[8052]:   COMMAND=/bin/umount /tmp/r7verify
+2026-12-17 17:09:17 notice sudo[8055]:   COMMAND=/bin/rmdir /tmp/r7verify
+2026-12-17 17:09:19 notice sudo[8100]:   COMMAND=/bin/mv /usr/lib/safecor/packages.squashfs.r7tmp /usr/lib/safecor/packages.squashfs
+2026-12-17 17:09:29 notice sudo[8350]:   COMMAND=console-interact.py sys-usb /tmp/steps-t6-empty.txt 150
+2026-12-17 17:09:35 notice sudo[8482]:   COMMAND=console-interact.py sys-usb @/tmp/steps-t6-empty.txt 170
+2026-12-17 17:09:44 notice sudo[8689]:   COMMAND=/usr/lib/safecor/bin/reboot-domain.sh sys-usb
+2026-12-17 17:09:51 err getty[8830]: can't open '/var/run/safecor/tty-admin': No such file or directory
+
+=== PID 2696 check on Dom0 ===
+ps: unrecognized option: p  (BusyBox v1.37.0 — Dom0 ps has no -p)
+/proc/2696 not present on Dom0 -> PID 2696 is a DomU-side process (ClamAV DomU); see EXP-008.
+
+## Conclusions (EXP-006)
+1. All Dec-17 activity from a SINGLE manual session: admin@100.66.169.3 (Tailscale), starting wall 17:30:29.
+   Session = T6/T7 zram validation of the #290 sys-usb fix (deploy290r6.sh -> T6 console checks ->
+   deploy290r7.sh -> package swap -> console checks -> explicit reboots).
+2. The 8-restart sys-usb burst (wall 17:35, 17:42, 17:45, 17:50, 17:52, 18:09:45, 18:15:35, 18:21:31):
+   - LAST 3 = explicit `reboot-domain.sh sys-usb` (auth.log 17:09:44 / 17:15:34 / 17:21:31).
+   - FIRST 5 = no explicit reboot-domain.sh; each immediately follows a `sudo /bin/bash -s` heredoc
+     (16:35:21/25 -> 16:35, 16:42:07 -> 16:42, 16:45:05/27 -> 16:45, 16:50:03 -> 16:50,
+      16:51:35 console-interact -> 16:52) with a corroborating getty tty-admin error seconds later
+     (16:42:12, 16:45:33, 16:50:09, 16:53:00). Commands inside `bash -s` run as root within that
+     process and are NOT individually logged -> reboot commands invisible in auth.log, but the
+     bracketing (deploy script + T6 step files + getty errors) ties them to the same test session.
+3. deploy290r7.sh (wall 18:08:39) + packages.squashfs swap (wall 18:09:19) precede the outage reboot
+   (wall 18:09:44) by <1 minute.
+4. => sys-usb restart burst = MANUAL deploy/test intervention. NOT a Safecor daemon fault.
+   (Consistent with earlier finding: zero `restart_domain` MQTT messages.)

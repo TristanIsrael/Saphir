@@ -1,0 +1,42 @@
+# EXP-007 — Current-state snapshot (report-time refresh)
+# Date: 2026-12-17 wall ~21:08 CET
+# Command (Dom0, read-only):
+#   SSHPASS='admin' sshpass -e ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 \
+#     -o NumberOfPasswordPrompts=1 -o PreferredAuthentications=password -o PubkeyAuthentication=no \
+#     admin@saphir "sudo sh -c 'date; date -u; uptime; xl list; wc -l /var/log/safecor/messages.log; tail -n 8 /var/log/safecor/messages.log'"
+# Exit status: SSH_RC=0
+# NOTE: first attempt at 21:08:29 without sudo hit rc=255 auth flake, then permission
+#       errors on xl/messages.log (non-root); retried with sudo wrapper — succeeded.
+# Earlier in-session observations at wall 21:01:39 (xl list, messages.log tail at 52201
+# lines, ClamAV console probe) are recorded in findings.md; this snapshot supersedes them
+# for the report-time state claim. ClamAV console NOT re-probed (shell still blocked on
+# hung ls/df — see findings F-ClamAV).
+
+Thu Dec 17 21:08:33 CET 2026
+Thu Dec 17 20:08:33 UTC 2026
+ 21:08:33 up 1 day,  3:27,  0 users,  load average: 0.68, 0.79, 0.64
+Name                                        ID   Mem VCPUs	State	Time(s)
+Domain-0                                     0   512     2     r-----   22755.1
+saphir-gui                                   2  1184     2     r-----   22996.0
+saphir-av-clamav                             3  2999     8     -b----   14998.3
+saphir-av-eset                               4  2099     8     r-----   15977.5
+sys-usb                                     14   511     2     -b----     293.0
+52642 /var/log/safecor/messages.log
+[2026-12-17 21:08:27] system/energy/state/request {}
+[2026-12-17 21:08:27] system/energy/state/response {"battery_level": 99.08, "plugged": 1}
+[2026-12-17 21:08:27] system/events/info {"component": "saphir-av-eset", "module": "Api", "datetime": "2026-12-17 20:08:31.320", "description": "attempting to mount /media/usb via sshfs"}
+[2026-12-17 21:08:29] system/events/warning {"component": "saphir-av-eset", "module": "Api", "datetime": "2026-12-17 20:08:33.323", "description": "sshfs exited with code 1"}
+[2026-12-17 21:08:30] system/events/info {"component": "saphir-av-eset", "module": "Api", "datetime": "2026-12-17 20:08:34.324", "description": "attempting to mount /media/usb via sshfs"}
+[2026-12-17 21:08:32] system/energy/state/request {}
+[2026-12-17 21:08:32] system/energy/state/response {"battery_level": 99.08, "plugged": 1}
+[2026-12-17 21:08:32] system/events/warning {"component": "saphir-av-eset", "module": "Api", "datetime": "2026-12-17 20:08:36.326", "description": "sshfs exited with code 1"}
+
+## Interpretation (wall time)
+- All 5 Xen domains listed/up at 21:08:33. sys-usb CPU time only 293 s (rebooted 18:21, idle since).
+- messages.log 52642 lines, +441 lines since 21:01:39 (~52201) — ESET remount loop
+  ("attempting to mount" -> "sshfs exited with code 1", ~every 3-4 s) STILL RAGING at report time.
+- DomU `datetime` field (20:08:3x) runs 1 h behind messages.log prefix (21:08:2x) —
+  re-confirms DomU clock = UTC = wall -1 h (see report clock note).
+- Load average 0.68-0.81 (2 vCPU Dom0) — no CPU storm; Dom0 alive.
+- No ClamAV events in the tail: ClamAV remount loop is NOT looping (its sshfs process is
+  hung alive on a dead vchan, watchdog never fires — see findings F-ClamAV / hypothesis H4).

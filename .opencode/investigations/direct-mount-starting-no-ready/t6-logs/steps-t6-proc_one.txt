@@ -1,0 +1,1 @@
+2:\r;3:root\r;5:\r;7:echo ===VERSION===\r;8:apk info -v safecor-sys-usb\r;9:echo ===PROC===\r;10:ps w | grep safecor-sys-usb-controller.py | grep -v grep\r;11:echo ===PIDSTAT===\r;12:cat /proc/$(pgrep -f safecor-sys-usb-controller.py | head -1)/stat 2>&1 | cut -d' ' -f1,2,3\r;13:echo ===DONE===\r

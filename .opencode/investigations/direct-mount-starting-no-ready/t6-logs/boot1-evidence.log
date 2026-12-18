@@ -1,0 +1,128 @@
+T6 BOOT 1 EVIDENCE — safecor-sys-usb 2.0-r6 (zram fix)
+=====================================================================
+Date: 2026-12-17. Dom0 clock = UTC. Domain sys-usb domid 6 -> 7.
+
+TIMELINE (Dom0, single clock source unless noted)
+- 16:35:21 UTC  pre-state: domid 6 running; DMM last state "starting"
+                (stuck since Dec 16 23:14:10); r6 apk in repo; squashfs
+                rebuilt 16:33 UTC with r6 + signed index.
+- 16:35:25 UTC  xl reboot issued (reboot-domain.sh).
+- 16:36:04 UTC  reboot-domain.sh returned rc=0, domid 7, xenstore updated.
+- 16:36:15 UTC  xl list: domid 7 running, 8.1s CPU time.
+                DomU controller log: "16:36:15 sys-usb controller started
+                (pid 2651)" (DomU clock in sync with Dom0 at this boot).
+- 16:36:21 UTC  Dom0 messages.log: DMM state "ready" (first ever).
+- 16:39:45      DomU post-boot check (uptime 219s, kernel t=0 ~16:36:06).
+
+=> reboot-start to DMM ready: 56 s. Controller start ~= kernel t+9 s
+   (dmesg zram at t=9.6 s; controller log 16:36:15).
+
+BOOT CONSOLE WATCH (attached ~16:36:40 for 90 s; xl console replays the
+ring buffer, so the full boot output was captured; only the tail was
+retained at capture time — this is the retained evidence)
+---------------------------------------------------------------------
+  * Activate swap if needed
+  * Enable direct mount service
+  *  * service direct-mount added to runlevel default
+  * Enable restart monitor service
+  *  * service restart-monitor added to runlevel default
+  * Enable vchan servers
+  *  * service setup-vchan added to runlevel default
+  *  * Starting vchan clients ... [ ok ]
+(102/122) Installing udev-init-scripts (35-r1)
+...
+(108/122) Installing lz4-libs (1.10.0-r1)
+...
+(121/122) Installing setpriv (2.42.3-r1)
+(122/122) Installing safecor-sys-usb (2.0-r6)
+  Installing file to etc/modules.apk-new
+  Executing safecor-sys-usb-2.0-r6.post-install
+  * modprobe: module xen_gnttab not found in modules.dep
+  * **** Creating service accounts
+  * addgroup: group 'safecor' in use
+  * **** Set permissions on Xen serial devices
+  *  * service safecor-sys-usb-controller added to runlevel boot
+  *  * Starting Safecor sys-usb controller ... [ ok ]
+  *  * rc-update: setup-vchan already installed in runlevel `default'; skipping
+  *  * WARNING: setup-vchan has already been started
+  * Start udev service
+  *  * service udev added to runlevel boot
+  *  * Starting udev ... [ ok ]
+  * Apply hardening
+  * Hardening finished
+  * vm.vfs_cache_pressure = 200
+  * vm.compaction_proactiveness = 100
+Executing busybox-1.37.0-r31.trigger
+Executing glib-2.88.4-r0.trigger
+Executing eudev-3.2.14-r6.trigger
+OK: 112.7 MiB in 150 packages
+ * Caching service dependencies ... [ ok ]
+ * Setting up direct USB mount ... [ ok ]
+ * Starting restart monitor ... [ ok ]
+
+Welcome to Alpine Linux 3.24
+Kernel 6.18.63-0-safecor-virt on x86_64 (/dev/hvc0)
+sys-usb login:
+
+OBSERVATIONS (watch)
+- safecor-sys-usb 2.0-r6 installed (122/122); post-install executed.
+- NO "WARNING: lz4 unavailable for zram" line anywhere: lz4 accepted.
+- NO vm.min_free_kbytes sysctl line (only vfs_cache_pressure=200,
+  compaction_proactiveness=100): r5's min_free_kbytes=102400 removed.
+- zram block is silent on success (WARNING only printed on lz4 failure).
+- Controller started [ ok ]; direct-mount [ ok ]; restart monitor [ ok ].
+
+POST-BOOT CHECKS (console-interact @steps-t6-check_one + steps-t6-proc)
+---------------------------------------------------------------------
+apk info -v safecor-sys-usb: 23 KiB / 27 KiB / 27 KiB entries listed
+  (r4/r5/r6 world entries); running controller is the r6 file on disk
+  (installed 122/122 this boot, post-install executed).
+ps w:  2651 svc-sys-  0:02 /usr/bin/python3
+       /usr/lib/safecor/bin/safecor-sys-usb-controller.py
+/proc/2651/stat: 2651 (python3) S   (alive, sleeping)
+vm.min_free_kbytes: 2520            (default; NOT 102400)
+/proc/swaps:
+  Filename        Type       Size     Used  Priority
+  /dev/zram0      partition  204796   0     100
+/proc/meminfo:
+  MemFree: 83400 kB   MemAvailable: 165140 kB
+  SwapTotal: 204796 kB   SwapFree: 204796 kB   SwapCached: 0 kB
+/sys/block/zram0/comp_algorithm: lzo-rle lzo [lz4] zstd   lz4 ACTIVE
+/sys/block/zram0/disksize: 209715200  (200 MiB)
+/sys/block/zram0/mm_stat: 4096 63 20480 0 20480 0 0 0 0
+  (orig_data_size 4096, compr_data_size 63: lz4 working)
+/proc/vmstat: oom_kill 0; allocstall_* 0; pgscan_* 0; pgsteal_* 0
+dmesg OOM grep: EMPTY (no oom / out of memory lines)
+dmesg zram:
+  [    9.600997] zram: Added device: zram0
+  [    9.608889] zram0: detected capacity change from 0 to 409600
+  [    9.612597] Adding 204796k swap on /dev/zram0.  Priority:100
+               extents:1 across:204796k SS
+controller log: 2026-12-17T16:36:15 sys-usb controller started (pid 2651)
+direct-mount.log (DomU):
+  16:36:16 Starting the SFTP channel for saphir-av-clamav (domid 3, mode ro)
+  16:36:16 Direct_mount domains determined: [saphir-av-clamav, saphir-av-eset]
+  16:36:16 Channel for saphir-av-clamav is dead (domid 3), restarting
+  16:36:19 Starting the SFTP channel for saphir-av-eset (domid 4, mode ro)
+  16:36:19 Channel for saphir-av-clamav restarted successfully (domid 3)
+  16:36:19 Channel for saphir-av-eset is dead (domid 4), restarting
+  16:36:21 All SFTP channels started and verified alive — component READY
+  16:36:21 Direct USB mount component state: ready
+  16:36:21 Channel for saphir-av-eset restarted successfully (domid 4)
+rc-service safecor-sys-usb-controller status: started
+/var/log/safecor/cores/: EMPTY (no core dumps)
+DMM bwrap sftp sandboxes running (pids 4742-4744, setpriv reuid 1002)
+
+DOM0 messages.log (MQTT journal) — DMM state sequence for this boot:
+  [2026-12-17 17:36:15] ... "state": "starting"
+  [2026-12-17 17:36:17] ... "state": "starting"
+  [2026-12-17 17:36:21] ... "state": "ready"     FIRST "ready" EVER
+  discovery response: safecor_disk_controller ready,
+    safecor_input_controller ready, safecor_direct_mount ready
+  (Dom0 journal timestamps are local CET = UTC+1; 17:36 = 16:36 UTC)
+
+VERDICT BOOT 1: PASS
+- r6 deployed and installed at boot; zram lz4 200M prio 100 active;
+  min_free_kbytes back to default 2520; zero OOM events; controller
+  alive; DMM reached ready in ~15 s after kernel start (56 s from
+  xl reboot incl. domain down/up waits).

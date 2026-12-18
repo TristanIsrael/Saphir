@@ -1,0 +1,63 @@
+# EXP-013 — sys-usb DomU (domid 6): tmpfs root structure + freeable-file quantification
+# Method: console_probe2.py via Dom0 SSH (root, no password). Read-only. NOTHING DELETED.
+# Purpose: quantify memory that could be freed by removing useless files on the tmpfs root.
+
+## CMD[0] cat /proc/mounts  (key lines)
+tmpfs /            tmpfs rw,relatime,size=391108k,mode=755,inode64 0 0   <-- ROOT IS PURE TMPFS, no overlay/squashfs lower
+tmpfs /run         tmpfs rw,nosuid,nodev,size=1024k 0 0
+tmpfs /dev/shm     tmpfs rw,nosuid,nodev,noexec,relatime,size=2048k 0 0
+devtmpfs /dev      devtmpfs rw,nosuid,noexec,relatime,size=10240k 0 0
+/dev/loop0 /.modloop squashfs ro,relatime,errors=continue 0 0            <-- only squashfs is .modloop (kernel modules)
+/dev/xvdc /media/xvdc iso9660 ro ...   /dev/xvdd /media/xvdd ext4 ro ...  (read-only media mounts)
+# => The ENTIRE userland lives in RAM on tmpfs /. Every file on / consumes RAM directly,
+#    and with SwapTotal=0 those pages are unreclaimable.
+
+## CMD[0b] du -xsk /* 2>/dev/null | sort -rn | head -14   (kB)
+112588  /usr
+3180    /bin
+2384    /sbin
+2148    /etc
+920     /lib
+296     /run
+68      /var
+8       /root
+0       /tmp
+0       /sys   /srv   /proc   /opt   /mnt
+# Sum of top-level ~= 121.6 MB  ==  Shmem 121604 kB (exact match). tmpfs root holds the whole OS in RAM.
+
+## CMD[1] du -sk  /usr/lib/debug  /usr/lib/python3.14/ensurepip  /usr/lib/xen/tests   (kB)
+13740   /usr/lib/debug                 <-- debug symbols (xen-shim-syms, xen-*.elf, xen-syms) — never needed at runtime
+1948    /usr/lib/python3.14/ensurepip  <-- mostly the bundled pip-26.3 wheel (1908k) — not needed at runtime
+1492    /usr/lib/xen/tests             <-- Xen test binaries (test_x86_emulator etc.) — not needed at runtime
+
+## CMD[2] find /usr -xdev -name '*.pyc' -exec du -ck {} + | tail -1   (kB)
+15460   total                           <-- ~15.1 MB of compiled bytecode across 70 __pycache__ dirs
+#     Caveat: deleting .pyc only frees RAM until the next import regenerates them (tmpfs is writable).
+#     Durable fix would be PYTHONDONTWRITEBYTECODE / not pre-compiling, not just rm.
+
+## CMD[1b] find /usr -xdev -type d -name __pycache__ | wc -l   -> 70
+## CMD[2b] find /var /etc /tmp /root /home -xdev -name '*.apk' | head  -> (none)  no leftover .apk install artifacts
+## CMD[3b] ls -la /usr/lib/debug/usr/lib/  -> only 'xen' subtree (debug symbols)
+
+## Largest single files (find /usr /bin /sbin /etc /lib /var -type f -size +1000k, ls -s, 1K blocks):
+6264 /usr/lib/debug/usr/lib/xen/boot/xen-shim-syms     (in debug)
+6232 /usr/lib/xen/boot/xen-shim                        (runtime xen shim — needed)
+5268 /usr/lib/libpython3.14.so.1.0                    (needed)
+4880 /usr/lib/libcrypto.so.3                          (needed)
+3924 /usr/lib/debug/xen-4.21.3.efi.elf                (in debug)
+2780 /usr/lib/debug/xen-syms-4.21.3                   (in debug)
+2740 /usr/lib/libstdc++.so.6.0.34                     (needed)
+2024 /usr/lib/libgnutls.so.30.43.0
+1972 /usr/lib/libgio-2.0.so.0.8800.4
+1908 /usr/lib/python3.14/ensurepip/_bundled/pip-26.3-py3-none-any.whl  (in ensurepip)
+1880 /usr/lib/libunistring.so.5.2.1
+1628 /usr/lib/libsqlite3.so.3.54.1
+1392 /usr/lib/libglib-2.0.so.0.8800.4
+1368 /usr/lib/libp11-kit.so.0.4.8
+1232 /usr/lib/xen/tests/test_x86_emulator             (in xen/tests)
+1116 /bin/coreutils
+
+## Freeable summary (NOT deleted — identification only):
+#   SAFE (never used at runtime):  /usr/lib/debug 13740k + xen/tests 1492k + ensurepip 1948k  ~= 16.7 MB
+#   FRAGILE (regenerates on import): .pyc aggregate 15460k  (~15.1 MB)
+#   Combined ceiling ~= 32 MB; realistic safe reclaim ~= 17 MB.

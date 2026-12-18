@@ -1,0 +1,53 @@
+EXP-006 — sys-usb (domid 1): controller process state, pidfile vs /proc, channels
+Date: 2026-12-16 ~21:12-21:15 Dom0 real time (DomU clock ~1h behind: 16:12-16:15 DomU... actually
+DomU syslog timestamps run ~16:41 for boot = 17:41 Dom0; probe commands ran ~21:12-21:15 DomU-local
+displayed as up to 21:18 in DomU logs).
+Command (single console session, sentinel-synced): ps aux | grep safecor; ls /var/run;
+rc-service status; channel processes; pidfiles; dmesg OOM; free; logs.
+
+=== ps aux (key lines) ===
+ 2532 root  socat TCP-LISTEN:18860,... vchan-socket-proxy -m client 0 /local/domain/system/vchan/sys-usb/msg
+ 2535 mosquitt /usr/sbin/mosquitto -c /usr/lib/safecor/etc/mosquitto.conf
+ 2545 root  vchan-socket-proxy -m client 0 .../sys-usb/input /var/run/safecor/input.sock
+ 2551 root  vchan-socket-proxy -m client 0 .../sys-usb/tty /var/run/safecor/tty.sock
+ 3112 svc-rest /usr/bin/python3 /usr/lib/safecor/bin/start-restart-monitor.py
+ 3614 root  socat UNIX-LISTEN:/var/run/safecor/direct-mount/vchan-saphir-av-clamav.sock,fork EXEC:"/usr/lib/s...
+ 3620 root  vchan-socket-proxy -m server 3 /local/domain/system/vchan/saphir-av-clamav/sftp /var/run/safecor/direct-mount/vchan-saphir-av-clamav.sock
+ 3828 root  socat UNIX-LISTEN:/var/run/safecor/direct-mount/vchan-saphir-av-eset.sock,fork EXEC:"/usr/lib/safecor/tmp/sandbox-saphir-av-eset"
+ 3830 root  vchan-socket-proxy -m server 4 /local/domain/system/vchan/saphir-av-e...
+(+) NO safecor-sys-usb-controller.py process anywhere in ps.
+
+=== /var/run/safecor/direct-mount/ (ls -la) ===
+sftp-sandbox-passwd            (root, 46B, Dec 16 16:42)
+socat-saphir-av-clamav.pid     (5B, 16:42)
+socat-saphir-av-eset.pid       (5B, 16:42)
+vchan-saphir-av-clamav.lock/.log/.pid/.sock  (16:42; .log=55B; .sock srwxr-xr-x)
+vchan-saphir-av-eset.lock/.log/.pid/.sock    (16:42; .log=0B;  .sock srwxr-xr-x)
+
+=== pidfile vs /proc ===
+controller pidfile /var/run/safecor-sys-usb-controller.pid = 2631
+  -> /proc/2631 ABSENT -> CONTROLLER_DEAD
+  -> ps -p 2631: no process
+rc-service safecor-sys-usb-controller status -> * status: crashed   (openrc: pidfile exists, process gone)
+sys-usb own DMM pidfile /var/run/safecor-direct-mount.pid = 3081
+  -> /proc/3081 ABSENT -> SYSUSB_DMM_DEAD  (connected MQTT 16:41:59, disconnected +1s: normal
+     "direct_mount is not enabled for this domain, exiting" path — sys-usb does not mount USB)
+
+=== dmesg OOM/segfault === (live ring buffer)
+(no matches; DMESG_EXIT non-zero / empty)
+
+=== free -m ===
+plenty of free memory (no memory pressure)
+
+=== /var/log/safecor/ ===
+direct-mount.log 423B (Dec 16 16:42)   <- controller channel-lifecycle log (initd L48-54)
+udev.log 881B
+NO sys-usb-controller.log (initd uses direct-mount.log for channel lifecycle; controller's own
+stdout/stderr are DISCARDED by start-stop-daemon --background without --errfile)
+
+Interpretation:
+- The direct_mount controller process (PID 2631) is DEAD, not hung: pidfile vs /proc proof,
+  openrc "crashed".
+- The 4 SFTP channel processes (clamav: 3614 socat + 3620 vchan-socket-proxy; eset: 3828 socat +
+  3830 vchan-socket-proxy) are ALIVE and were spawned by the (now dead) controller.
+- sys-usb's own DMM exited normally (+1s, direct_mount not enabled for sys-usb).

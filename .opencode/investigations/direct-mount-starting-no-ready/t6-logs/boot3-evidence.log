@@ -1,0 +1,41 @@
+T6 BOOT 3 EVIDENCE — safecor-sys-usb 2.0-r6 (zram fix)
+=====================================================================
+Date: 2026-12-17. Domain sys-usb domid 8 -> 9.
+Full console capture: boot3-full.log (71777 chars, saved alongside).
+
+TIMELINE (Dom0 UTC unless noted)
+- 16:45:27  xl reboot issued.
+- 16:46:09  reboot-domain.sh returned rc=0, domid 9, xenstore updated.
+- 16:46:20  Dom0 messages.log: DMM state "starting".
+- 16:46:26  Dom0 messages.log: DMM state "ready".
+=> reboot-start to DMM ready: 59 s. Check attached ~16:47 (uptime ~90 s).
+
+BOOT WATCH (ring-buffer replay in capture)
+- (122/122) Installing safecor-sys-usb (2.0-r6); post-install executed.
+- 0 "WARNING: lz4" lines; 0 min_free sysctl lines; 0 oom-killer lines;
+  0 "Out of memory" lines (grep -c on full capture = 0/0/0).
+
+POST-BOOT CHECKS
+- Controller alive (ps w: svc-sys- user, python3
+  /usr/lib/safecor/bin/safecor-sys-usb-controller.py).
+- vm.min_free_kbytes: 2520 (default; NOT 102400)
+- /proc/swaps: /dev/zram0 partition 204796 used 0 priority 100
+- MemFree 83592 kB, MemAvailable 165312 kB
+- SwapTotal 204796 kB, SwapFree 204796 kB, SwapCached 0 kB
+- zram0 comp_algorithm: lzo-rle lzo [lz4] zstd (lz4 ACTIVE)
+- zram0 disksize 209715200; mm_stat 4096 63 20480 0 ... (lz4 working)
+- vmstat: oom_kill 0, allocstall_normal 0, pgscan_direct 0,
+  pgsteal_kswapd 0
+- dmesg OOM grep: EMPTY
+- rc-service safecor-sys-usb-controller status: started
+- cores/: EMPTY
+
+DIRECT-MOUNT.LOG (DomU): channels for saphir-av-clamav + saphir-av-eset
+started, verified alive, "All SFTP channels are alive — component READY",
+"Direct USB mount component state -> ready".
+
+DOM0 messages.log DMM sequence:
+  17:45:31 "off" -> 17:46:20 "starting" -> 17:46:22 "starting" ->
+  17:46:26 "ready"
+
+VERDICT BOOT 3: PASS

@@ -1,0 +1,26 @@
+# EXP-014 — sys-usb DomU (domid 6): boot-time OOM event + process table (dmesg)
+# Method: console_probe2.py via Dom0 SSH. Read-only. Deterministic across boots (3/3 today).
+# NOTE: victim PID differs per boot (earlier boot showed PID 3406); pattern is identical.
+#       This capture is from the most recent boot. DomU clock skewed; dmesg offsets are boot-relative.
+
+## CMD[0] dmesg | grep -nE "oom-killer|Out of memory|Killed process|invoked oom"
+479:[   13.609070] python3 invoked oom-killer: gfp_mask=0x140dca(GFP_HIGHUSER_MOVABLE|__GFP_ZERO|__GFP_COMP), order=0, oom_score_adj=0
+575:[   13.609487] Out of memory: Killed process 2640 (python3) total-vm:62544kB, anon-rss:20536kB, file-rss:0kB, shmem-rss:8856kB, UID:1001 pgtables:168kB oom_score_adj:0
+# => GLOBAL OOM (not a cgroup limit). Victim is python3, UID 1001 (= svc-sys-usb-controller),
+#    ~20.5MB anon-rss + ~8.9MB shmem-rss, killed at t=13.609s during cold-boot startup storm.
+
+## CMD[1] dmesg | sed -n "/pid.*uid.*tgid/,/Killed process/p" | head -45   (process table at OOM instant)
+[   13.609301] [  pid  ]   uid  tgid total_vm      rss rss_anon rss_file rss_shmem pgtables_bytes swapents oom_score_adj name
+[   13.609309] [   2446]     0  2446      413      202        0        0       202    45056        0             0 syslogd
+[   13.609315] [   2531]     0  2531     1893      571      128        0       443    57344        0             0 socat
+[   13.609318] [   2534]   101  2534     4213     1630      480        0      1150    73728        0             0 mosquitto
+# (remaining rows truncated in this capture; full table is on-appliance in dmesg. Key rows below from notes.)
+# Concurrent at OOM (from full capture / notes):
+#   - 4 concurrent python3, ~25-29MB RSS each (~77MB anon total)  [earlier boot: 5 python3 ~17.6MB each]
+#   - mosquitto (pid 2534, rss 1630 pages ~6.4MB, uid 101)
+#   - socat x2 (vchan tunnel), vchan-socket-proxy x3
+#   - 11 udevd workers, 6 mdev-usb-storage
+#   - syslogd, init, getty, login
+# => Memory demand at t=13.6s = tmpfs root (~121MB Shmem) + 4-5 concurrent python3 (~77MB anon)
+#    + mosquitto + socat/vchan + udev/mdev + kernel slab, against a 402MB guest with NO swap and a
+#    100MB min_free_kbytes watermark. all_unreclaimable:yes; global OOM fires; victim = the controller.
