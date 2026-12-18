@@ -50,6 +50,8 @@ class AbstractAntivirusController(ABC):
     __mqtt_client = None
     __main_lock = threading.Event()
     __workers_lock = threading.Lock()
+    # Dispatch-retry timer handle (issue #176), assigned per instance on ``self`` like ``__usb_ready``.
+    __retry_timer = None
     __usb_ready = False
 
     def __init__(
@@ -287,31 +289,75 @@ class AbstractAntivirusController(ABC):
 
     def __analyse_next_file(self):
         with self.__workers_lock:
-            if (
-                not self.__files_queue.empty()
-                and self.__can_run
-                and self._analysis_gate_open()
-                and self.__workers < self.__max_workers
-            ):
-                # If there is a file to scan we start the analysis in a new thread
-                item = self.__files_queue.get()
-                if isinstance(item, tuple):
-                    filepath, fingerprint, disk = item
-                else:
-                    # Backward compatibility with bare filepath entries
-                    filepath, fingerprint, disk = item, "", ""
+            self.__analyse_next_file_locked()
 
-                self.__workers += 1
-                print("Antivirus start thread for file", filepath)
-                threading.Thread(
-                    target=self.__analyse_with_integrity_check,
-                    args=(filepath, fingerprint, disk),
-                ).start()
+    def __analyse_next_file_locked(self):
+        """Dispatch the next queued file for analysis.
+
+        Must be called while holding ``__workers_lock`` (the lock is not
+        reentrant).  It is kept separate from the public wrapper so the
+        retry timer callback can dispatch while holding the lock it
+        already acquired.
+        """
+        if (
+            not self.__files_queue.empty()
+            and self.__can_run
+            and self._analysis_gate_open()
+            and self.__workers < self.__max_workers
+        ):
+            # If there is a file to scan we start the analysis in a new thread
+            item = self.__files_queue.get()
+            if isinstance(item, tuple):
+                filepath, fingerprint, disk = item
             else:
-                # Nothing to dispatch (no file, workers saturated, run
-                # stopped or the analysis gate closed): schedule a timer and
-                # retry on the next cycle. Queued files are kept untouched.
-                threading.Timer(0.5, self.__analyse_next_file).start()
+                # Backward compatibility with bare filepath entries
+                filepath, fingerprint, disk = item, "", ""
+
+            self.__workers += 1
+            print("Antivirus start thread for file", filepath)
+            threading.Thread(
+                target=self.__analyse_with_integrity_check,
+                args=(filepath, fingerprint, disk),
+            ).start()
+        else:
+            # Nothing to dispatch (no file, workers saturated, run stopped
+            # or the analysis gate closed): keep the queued files untouched
+            # and retry through a single timer (issue #176).
+            self.__schedule_retry_timer_locked()
+
+    def __schedule_retry_timer_locked(self) -> None:
+        """Schedule the single dispatch-retry timer (issue #176).
+
+        Must be called while holding ``__workers_lock``.  No-op when a retry
+        is already pending or nothing is queued: every enqueue path dispatches
+        directly, so an empty queue settles the chain instead of rescheduling
+        it forever.
+        """
+        if not self.__files_queue.empty() and self.__retry_timer is None:
+            timer = threading.Timer(0.5, self.__on_retry_timer)
+            timer.daemon = True
+            self.__retry_timer = timer
+            timer.start()
+
+    def __on_retry_timer(self) -> None:
+        """Callback of the single dispatch-retry timer (issue #176).
+
+        Clears the handle under ``__workers_lock`` and then retries the
+        dispatch with the lock held.  If the dispatch still cannot proceed
+        while files are queued, the retry helper schedules the next (and
+        only) retry timer: the chain stays alive without ever growing beyond
+        one pending timer per controller.
+        """
+        with self.__workers_lock:
+            self.__retry_timer = None
+            try:
+                self.__analyse_next_file_locked()
+            except Exception as exc:  # noqa: BLE001 - Timer thread must never crash
+                self.error(f"Unexpected error in the analysis retry: {exc}")
+                # The handle was cleared above under the lock: rescheduling
+                # while files are still queued is safe, so a transient
+                # failure never kills the retry chain.
+                self.__schedule_retry_timer_locked()
 
     def __analyse_with_integrity_check(
         self, filepath: str, fingerprint: str, disk: str
