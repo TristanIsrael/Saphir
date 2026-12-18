@@ -1,16 +1,16 @@
 # Current Memory — Active Work & Recent Fixes
 
-> **Last updated**: 2026-12-18 (appliance AV-engine capability probes consolidated: ESET odscan/lslog, ClamAV clamdscan, lxc-attach argv envelope; ADR-0020 line-33 open probes answered; ADR-0020 amendment intentionally NOT applied)
+> **Last updated**: 2026-12-18 (appliance AV-engine capability probes consolidated: ESET odscan/lslog, ClamAV clamdscan, lxc-attach argv envelope; ADR-0020 line-33 open probes answered; ADR-0020 amendment already applied in ADR lines 34-37)
 > **Scope**: Recent verified changes, active issues, and immediate follow-ups.
 > **Rule**: Facts here are verified (code inspection, tests, investigation). Open items live in `unresolved.md`.
 
 ## AV Engine Capabilities (appliance probes, 2026-12-18) — Consolidated
 
-**Status**: Two non-destructive appliance investigations completed and consolidated on 2026-12-18. Facts recorded in `lessons-learned.md` (ESET odscan/lslog; ClamAV clamdscan; lxc-attach argv envelope) and `unresolved.md` (ESET license stability; ESET rc-semantics reconciliation pending SPH-101; timing limitations). No source/config/ADR change was made.
+**Status**: Two non-destructive appliance investigations completed and consolidated on 2026-12-18. Facts recorded in `lessons-learned.md` (ESET odscan/lslog; ClamAV clamdscan; lxc-attach argv envelope) and `unresolved.md` (ESET license stability; ESET rc-semantics reconciliation pending SPH-101; timing limitations). No source/config/ADR change was made. The two investigation workspaces are retained as the re-runnable probe artifacts for post-P1 appliance validation (see `index.md`).
 
 **Sources**:
-- `.opencode/investigations/av-engine-capabilities/report.md` — T1–T7 capability probes (saphir-av-eset + saphir-av-clamav DomUs).
-- `.opencode/investigations/batch-probe-q12-t7/report.md` — Q12 ClamAV batch attribution/throughput + T7 lxc-attach argv envelope.
+- `.opencode/investigations/av-engine-capabilities/report.md` — T1–T7 capability probes (saphir-av-eset + saphir-av-clamav DomUs). Workspace retained (re-runnable scripts + logs) for post-P1 appliance validation.
+- `.opencode/investigations/batch-probe-q12-t7/report.md` — Q12 ClamAV batch attribution/throughput + T7 lxc-attach argv envelope. Workspace retained (probe_a.py, probe_b.sh + logs) for post-P1 appliance validation.
 
 **Key facts (verified on appliance)**:
 - ESET odscan accepts N file paths OR a directory; directory target works (rc=10) but is ~3.8× slower than the 8.45 s / 192-file batch baseline.
@@ -22,7 +22,7 @@
 - Permissions: root-copied files (0750 root:root) → ClamAV "Access denied" rc=2; chmod 644 fixes. USB product files (0770 1002:safecor) are readable. Test corpora must be chmod 644.
 - Reliable backgrounding: host-side `nohup lxc-attach ... &` (inner nohup does NOT survive).
 
-**ADR-0020 line-33 open probes** (ClamAV attribution, T7 ARG_MAX envelope): ANSWERED; amendment pending user validation (do NOT apply without user confirmation).
+**ADR-0020 line-33 open probes** (ClamAV attribution, T7 ARG_MAX envelope): ANSWERED; amendment already applied to the ADR (lines 34–37, commit 630379a) — see `unresolved.md` "ADR-0020 Open Probes". No further ADR change pending.
 
 **Contradiction flagged (not resolved)**: The existing security audit (SPH-101) and `_eea_antivirus_controller.py` map odscan **rc=10 → FileClean** ("incomplete scan"). The new probes observed rc=10 on directory targets with NotScanned objects and on damaged archives, and observed **rc=1** for EICAR detection with auto-clean ("Cleaned by deleting"). The audit's Q-A1 open item ("confirm rc=10 = incomplete and rc=1 = malware") is partially addressed: rc=1 IS observed as a detection signal; rc=10 is still ambiguous (could be incomplete OR not-scanned-damaged). This tension is recorded in `unresolved.md` and must be reconciled before any SPH-101 remediation; it is NOT silently overwritten.
 
@@ -30,7 +30,7 @@
 
 ## Issue #171 — ESET Container Lazy Start (RESOLVED)
 
-**Status**: Delivered (commit f037135 on branch `fix/eset-container-startup`)
+**Status**: Delivered (commit f037135 on branch `fix/eset-container-startup`) — consolidated 2026-12-18
 
 **Problem**: `saphir-av-eset.post-install` ran a bounded 60 s poll for `/media/usb` inside the **boot** runlevel, but the mounter (`direct-mount`) only runs in the **default** runlevel, which starts strictly after `boot` completes. The wait always expired → `exit 1` → `lxc-start` never ran → the ESET engine never became READY. Because DomU rootfs is volatile (rebuilt every boot), this recurred on **every** boot.
 
@@ -83,6 +83,20 @@
 **Evidence**: Investigation `lxc-start-docker` (EXP-001..014, 14 experiment logs) — workspace since deleted from `.opencode/investigations/`; the durable findings are preserved in `lessons-learned.md` §"LXC Cannot Start in Docker Desktop on macOS" and `docs/development/building.md` §2.3. Unverified workaround (older LXC with `clone()` fallback) tracked in `unresolved.md`.
 
 **Contradiction (RESOLVED 2026-12-14, coordinator)**: §2.3 never existed in HEAD — it is part of the uncommitted working-tree diff of the in-progress #173 workstream (same workstream as the APKBUILD and `setup/docker` changes). The working-tree §2.3 already carries the validated constraint warning block (clone3 ENOSYS on Docker Desktop macOS LinuxKit; no LXC container can start there; build on a regular Linux VM; cross-references this memory). Coordinator also fixed within that uncommitted text: the evidence line no longer cites the deleted `lxc-start-docker/` workspace, and the §4.4 cross-reference anchor was corrected. The §2.3 commit is pending with #173.
+
+---
+
+## Appliance Reliability Investigations (2026-12-16/17) — Completed, not yet remediated
+
+Three read-only appliance investigations completed 2026-12-16/17. All three are tracked in git (staged for commit) and are the evidence base for open remediation items; none has produced a code fix yet.
+
+**1. `direct-mount-starting-no-ready`** (2026-12-16, COMPLETED) — `safecor_direct_mount` stuck in `"starting"`, no USB disk ever mounted. **Root cause CONFIRMED**: the `sys-usb` `direct_mount` controller process (PID 2631) **died during the eset channel startup** (last log 17:42:01.763, MQTT disconnect 17:42:03, `rc-service` = crashed); both READY paths (boot-thread + 5 s supervisor) run inside that process and died with it; the retained `"starting"` is a stale message from a dead publisher. No respawn mechanism exists (openrc one-shot; restart-monitor only handles `restart_domain`). **Exact cause of the controller inaction NOT identified** (forensic gaps — report §7). Evidence: `.opencode/investigations/direct-mount-starting-no-ready/` (findings, report in French, EXP-001..014 logs). Open items in `unresolved.md`.
+
+**2. `analysis-stall-mount-failure-20261217`** (2026-12-17, COMPLETED, two independent CONFIRMED causes + one shared trigger) — USB analysis froze after ~500 files while both AV domains had dead `/media/usb` mounts. **Confirmed**: analysis window full 8/8 with 3 fingerprint requests to the new sys-usb instance receiving zero responses (no timeout exists on fingerprint/analysis requests — `analysis_controller.py`); ESET mount dead (`Socket not connected`) + LXC RUNNING with **stale bind-mount** (matches #172/F4, DMM remount loop failing every ~3–4 s); ClamAV sshfs **hung in D-state** blocked in `unix_stream_read_generic` over a dead vchan ring — watchdog never fires because the process never exits (#280 motif, hung variant). Trigger: manual sys-usb reboots during a #290 zram validation session (Tailscale, 8 reboots). Evidence: `.opencode/investigations/analysis-stall-mount-failure-20261217/`.
+
+**3. `clamav-sshfs-df-hang`** (2026-12-18, COMPLETED) — `df /media/usb` hangs inside `saphir-av-clamav` only. Root-cause status: **PROBABLE** — transport mechanism source-confirmed; memory-pressure trigger **REFUTED** (Phase 2 §13); the hang itself was not directly observed. Phase 2 was an authorized, bounded, self-cleaning instrumented reproduction on the TEST appliance (E13–E16); appliance verified clean afterwards. Evidence: `.opencode/investigations/clamav-sshfs-df-hang/`. Open items in `unresolved.md`.
+
+**Cross-cutting**: all three involve the sshfs/vchan transport between `sys-usb` and the AV DomUs dying in different ways (dead mount, hung FUSE process, dead vchan ring), plus a missing fingerprint/analysis request timeout. The batch-probe and av-engine workspaces below are the re-runnable probe artifacts for post-P1 validation; these three are the evidence base for the reliability remediations.
 
 ---
 

@@ -189,31 +189,39 @@
 - Review ESET documentation (or query ESET support) for the official semantics of `odscan` exit codes.
 - Decide on the correct verdict mapping (code change required if rc=10 ≠ `FileClean`).
 
+**Additional observation (av-engine-capabilities T1, 2026-12-18)**: on a 192-zip corpus, a directory-target scan returned rc=10 with `Scanned=1306, NotScanned=3` — the 3 not-scanned objects are deterministically damaged zips (reason "Archive damaged - the file could not be extracted", visible via `lslog -c --ods-notscanned`). This reinforces that rc=10 fires on "some objects not scanned", not only on per-file damaged archives. Still UNRESOLVED pending the controlled test above.
+
 **Blocking**: This contradiction must be resolved **before** any SPH-101 remediation or ADR-0020 implementation that relies on ESET verdicts. Do NOT proceed with code changes until the semantics are confirmed.
 
 **Related**: ADR-0020 (lot-based batch analysis) assumes reliable per-file verdicts from `odscan`. If rc=10 is ambiguous, the verdict-aggregation logic must handle it conservatively.
 
 ---
 
-## ADR-0020 Open Probes — ANSWERED (PENDING AMENDMENT)
+## Appliance Reliability — Open Remediation Items (from 2026-12-16/17 investigations)
+
+**Sources**: `.opencode/investigations/direct-mount-starting-no-ready/`, `.opencode/investigations/analysis-stall-mount-failure-20261217/`, `.opencode/investigations/clamav-sshfs-df-hang/` (all completed; see `current.md` "Appliance Reliability Investigations"). **None of the items below has a fix yet; all are open.**
+
+1. **No respawn for the `sys-usb` `direct_mount` controller** (CONFIRMED root cause, direct-mount investigation): when the controller process dies, the component stays `"starting"` forever (no respawn mechanism; restart-monitor only handles `restart_domain`). Exact cause of the controller's inaction is **NOT identified** (forensic gaps, report §7) — the death itself is confirmed. Open: root-cause the process death + design a respawn/watchdog.
+2. **No timeout on fingerprint/analysis requests** (CONFIRMED, analysis-stall F3): with the analysis window full (SIZE_LIMIT=8), requests to a restarted sys-usb that never answers freeze the GUI permanently. Open: add request timeout + slot release.
+3. **ClamAV sshfs D-state hang is not recoverable by watchdog** (CONFIRMED, analysis-stall F5, #280 hung variant): hung sshfs never exits → the remount watchdog never fires. Open: liveness-based detection/kill (not exit-based).
+4. **ESET stale LXC bind-mount after sshfs restart** (CONFIRMED again in analysis-stall F4): matches the #172/F12 family; the F12 fix (mechanism M1) is in review but this stall shows the failure mode persisting on the appliance. Open: validate #172 fix end-to-end on the appliance.
+5. **`df /media/usb` hang in clamav DomU** (PROBABLE, clamav-sshfs-df-hang): transport mechanism source-confirmed; memory-pressure trigger refuted (Phase 2 §13); hang not directly observed. Open: confirm the transport mechanism against a live reproduction.
+
+---
+
+## ADR-0020 Open Probes — ANSWERED (AMENDMENT APPLIED in ADR lines 34–37)
 
 **Source**: `.opencode/investigations/av-engine-capabilities/report.md` (T1–T7) + `.opencode/investigations/batch-probe-q12-t7/report.md` (Q12)
-**Status**: All open probes referenced in ADR-0020 line 33 are now answered; amendment to ADR-0020 pending user validation
+**Status**: All open probes referenced in ADR-0020 line 33 are now answered; the amendment has been applied to the ADR itself (lines 34-37, commit 630379a)
 **Date answered**: 2026-12-18
 
 **Probes answered**:
-1. **ClamAV attribution (T2)**: `clamdscan --fdpass --multiscan --stdout` prints one `file: FOUND/OK` line per file → full per-file attribution confirmed. ADR-0020's per-file verdict design is viable.
-2. **T7 ARG_MAX envelope**: `lxc-attach` argv tested up to 64 paths × 150 chars (9.7 KB) and 128 paths × 300 chars (38.4 KB) → both succeed with ~13× margin below the ~512 KB kernel `ARG_MAX` floor. **Safe lot cap: ≤64 paths × ≤150 chars.**
+1. **ClamAV attribution (T2/Probe A)**: `clamdscan --fdpass --multiscan --stdout` prints one `file: FOUND/OK` line per file → full per-file attribution confirmed (mixed lot 64 clean + 1 EICAR → rc=1, exactly one FOUND line). ADR-0020's per-file verdict design is viable.
+2. **T7 ARG_MAX envelope**: `lxc-attach` argv tested up to 64 paths × 150 chars (9.7 KB) and 128 paths × 300 chars (38.4 KB) → both succeed with ~13× margin. Multi-arg bisection (av-engine-capabilities T7): 10000 paths OK, 13000 fail (container ARG_MAX 2097152 ≈ 2 MB); single arg capped at 128 KiB (MAX_ARG_STRLEN). **Safe lot cap: ≤64 paths × ≤150 chars.**
 3. **ESET batch speedup (Q12)**: 200-file batch ≈380 ms vs. ≈2.6 s sequential (~7× gain) → confirms the primary justification for ADR-0020.
 4. **ClamAV batch speedup (T7/Q12)**: 200-file batch 14.42 s vs. sequential 17.31 s (~1.2× gain) → **NOT ~7×**; ClamAV's batch benefit is modest. ADR-0020's value for ClamAV is attribution + abort safety, not wall-clock speed.
 
-**Amendment required**: ADR-0020 line 33 references "open probes" that are now answered. The ADR should be amended to:
-- Update the probe references to cite the completed investigations.
-- Add the measured performance numbers (ESET ~7×, ClamAV ~1.2×).
-- Document the safe lot cap (≤64 paths × ≤150 chars).
-- Clarify that the per-file verdict design is viable for both ClamAV and ESET (attribution verified).
-
-**Pending user validation**: Do NOT apply the amendment until the user confirms the findings and approves the ADR update.
+**ADR-0020 amendment applied** (verified in `docs/architecture/decisions/0020-lot-based-batch-analysis.md`, commit 630379a, header "Amended: 2026-12-18"): acceptance-time probes closed with appliance evidence, no decision change. Measured numbers and safe lot cap recorded in ADR Consequences (lines 34–37). No further ADR change is pending from this item.
 
 **Related investigation reports**:
 - `.opencode/investigations/av-engine-capabilities/report.md` (T1–T7)

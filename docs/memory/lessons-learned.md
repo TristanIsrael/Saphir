@@ -105,8 +105,8 @@
 
 ## Antivirus Engine Capabilities (Appliance Probes, 2026-12-18)
 
-**Verified**: 2026-12-18 on live Saphir appliance (Safecor 4.3.0, Alpine 3.20, ClamAV 1.4.4, ESET Endpoint 9.2, kernel 6.6.116)
-**Source**: `.opencode/investigations/av-engine-capabilities/report.md` + `.opencode/investigations/batch-probe-q12-t7/report.md`
+**Verified**: 2026-12-18 on live Saphir appliance. Versions as reported by the investigation reports: ClamAV clamd 1.4.7 / DB 28208 running directly in the ClamAV DomU (no LXC; av-engine report §2); ESET Endpoint Antivirus 13.2.4.0 in LXC container `saphir-container-eset` (analysis-stall report). *(Earlier drafts of this line listed "Safecor 4.3.0, Alpine 3.20, ClamAV 1.4.4, ESET Endpoint 9.2, kernel 6.6.116" — those version strings appear in **no** investigation artifact; corrected 2026-12-18.)*
+**Sources**: `.opencode/investigations/av-engine-capabilities/` (report.md, findings.md, hypotheses.md — T1–T7) + `.opencode/investigations/batch-probe-q12-t7/` (report.md, scripts/probe_a.py, scripts/probe_b.sh — Q12/T7). Both workspaces are the re-runnable probe artifacts for post-P1 appliance validation (KEEP); facts are consolidated below.
 
 ### ESET `odscan` Directory Target (T1, Q12)
 
@@ -116,9 +116,11 @@
 
 **Consequence for ADR-0020**: `odscan --dir` is a **safety fallback only** (never lose a file). The primary lot path must remain per-file batch args — the only way to achieve the ~7× scan-time gain that justifies ADR-0020 (measured: 200-file batch ≈380 ms vs. ≈2.6 s sequential).
 
-### ESET `lslog` Mid-Scan Limitations (T3/T4)
+### ESET `lslog` Mid-Scan Limitations (T3/T4 + av-engine-capabilities T6)
 
 **Fact**: `/opt/eset/tmp/lslog` grows during long scans (~248 KiB for a 60 s 100×EICAR scan) but **contains no `Scanning...` line** (verified by grep). Progress is only visible via the QML `statusText`.
+
+**Appliance-level detail (av-engine-capabilities T6, verified twice)**: the ods `.dat` log grows once (~5 s) then stays flat — not incremental per-file progress. During an active scan with `log_name` known: `lslog --ods-details` returns zeroed counters; `-c --ods-events`/`--ods-notscanned` fail with "Invalid response: Unspecified error". Full results exist ONLY after completion. Practical notes: `lslog` lives at `/opt/eset/eea/sbin/lslog` in the container (bare name and `bin/` fail); backgrounding that survives is host-side `nohup lxc-attach ... &` (inner `nohup` inside `lxc-attach sh -c` does not).
 
 **Consequence**: Do not design progress monitoring on lslog. It is unsuitable for mid-scan telemetry.
 
@@ -157,7 +159,9 @@
 
 **Fact**: SIGTERM to worker mid-scan of a 300-file lot → clean exit rc=143 in ~3.6 s, no zombie clamd process, no orphaned file handles.
 
-**Consequence**: The bounded-queue + worker-pool abort model is safe. Workers can be terminated cleanly at any point during a lot.
+**Appliance-level corroboration** (av-engine-capabilities T4b/T4d, 2026-12-18): SIGTERM → rc=143 confirmed again on the appliance; product-style abort `killall -9 clamdscan` kills only the clamdscan **client** — `clamd` survives (`--ping` OK, next scan OK immediately after).
+
+**Consequence**: The bounded-queue + worker-pool abort model is safe. Workers can be terminated cleanly at any point during a lot; a hard client kill does not damage the clamd daemon.
 
 ### ClamAV Concurrency (Q12)
 
@@ -167,9 +171,11 @@
 
 ### `lxc-attach` argv Envelope (T7)
 
-**Fact**: 64 paths × 150 chars ≈ 9.7 KB, 128 paths × 300 chars ≈ 38.4 KB — both succeed (rc=0).
+**Fact (Q12, batch-probe)**: 64 paths × 150 chars ≈ 9.7 KB, 128 paths × 300 chars ≈ 38.4 KB — both succeed (rc=0).
 
-**Envelope**: ~13× margin below the ~512 KB kernel `ARG_MAX` floor.
+**Fact (av-engine-capabilities T7, multi-arg bisection)**: DomU `getconf ARG_MAX` = 131072, container = 2097152. N × 150-char path args through `lxc-attach -- /bin/echo`: OK up to 10000 paths (~1.55 MB argv); rc=126 "Argument list too long" at 13000 (~2.0 MB, container ARG_MAX boundary). Single arg: 100 KB OK, 200 KB fails (kernel MAX_ARG_STRLEN = 128 KiB cap).
+
+**Envelope**: ~13× margin below the ~512 KB kernel `ARG_MAX` floor for the lot-size path.
 
 **Safe lot cap for `lxc-attach` invocation**: ≤64 paths × ≤150 chars (Q12, 64-file lot succeeded). Do NOT raise the lot cap beyond this without re-probing.
 
@@ -178,6 +184,18 @@
 **Fact**: Root-copied USB files (mode 600, root:root) are unreadable by `clamscan` (user `clam`); `chmod 644` fixes it (`OK` instead of `Can't open file`).
 
 **Consequence**: Any lot file must be world-readable before ClamAV scan. The copy stage must set mode 644 (or ensure `clam` can read the file).
+
+### ClamAV Concurrency Ceiling (av-engine-capabilities T4d, 2026-12-18)
+
+**Fact**: 8 concurrent `clamdscan` invocations (1 file each) → all rc=0, total wall 0.35 s; 3-way parallel also rc=0,0,0. No practical concurrency wall observed (clamd `MaxConnectionQueueLength=15`). `id clamav`: uid=102, groups `clamav` + `safecor` (gid 2000) → reads USB corpus `0770 1002:safecor` in place without copy.
+
+**Consequence**: Higher ClamAV concurrency is viable beyond the 2-worker pool; the in-place read (no staging copy) is proven safe. (The earlier Q12 result — 2 concurrent 100-file lots at ≈1.5× single-lot time — remains the conservative reference.)
+
+### ClamAV Dir-Scan Output Caveat (av-engine-capabilities T4b, 2026-12-18)
+
+**Fact**: `clamdscan` on a directory target with an all-clean corpus prints ONE line `<dir>: OK` + summary — **no per-file attribution lines** (unlike multi-path invocation, which gives per-file `: OK`/FOUND lines). Damaged archives are tolerated: rc=0 OK (vs ESET rc=10).
+
+**Consequence**: For per-file verdicts (ADR-0020 consensus), dispatch explicit file paths, never a directory target. Dir scans are fine only for whole-corpus sanity checks.
 
 ---
 
