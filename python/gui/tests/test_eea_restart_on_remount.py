@@ -148,9 +148,10 @@ class FakeLxc:
 class _DaemonTimer(threading.Timer):
     """Timer variant that never blocks interpreter exit.
 
-    The base controller reschedules its dispatch loop with a plain
-    (non-daemon) ``threading.Timer`` every 0.5 s; a test triggering that
-    chain would otherwise hang the pytest process at exit.
+    The base controller's dispatch retry is now a single daemon one-shot
+    timer that settles on an empty queue (issue #176); this class remains
+    useful for the EEA controller's own guarded Timers (ping, start retry,
+    restart and insurance loops).
     """
 
     def __init__(self, interval, function=None, args=(), kwargs=None):
@@ -580,6 +581,13 @@ class TestEeaRestartOnRemount(unittest.TestCase):
         controller._AbstractAntivirusController__analyse_next_file()
         self.assertTrue(self._wait_until(lambda: len(dispatched) == 1))
         self.assertEqual(dispatched[0], ("/file.txt", "DISK"))
+
+        # Cancel the pending retry timer (issue #176): the controller shares
+        # the class-level dispatch state with every other test, so a leaked
+        # timer could fire into a later test.
+        retry_timer = controller._AbstractAntivirusController__retry_timer
+        if retry_timer is not None:
+            retry_timer.cancel()
 
     # ------------------------------------------------------------------
     # Concurrency: remount event + lazy start
