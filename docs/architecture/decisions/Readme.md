@@ -1,7 +1,7 @@
 # Architecture Decision Records (ADR)
 
 > **Status**: Living registry
-> **Last updated**: 2026-11-24
+> **Last updated**: 2026-12-18
 > **Scope**: one document per decision, numbered sequentially from `0001`. The registry consolidates the decisions previously recorded inline in `docs/architecture.md` §8 (D-arch-1…9), `docs/tech-stack-analysis.md` §8 (D-T1…5), and the workflow/specification documents (behaviour & scope decisions).
 
 ## Index
@@ -27,6 +27,7 @@
 | [0017](0017-pause-not-stop.md) | Pause, not Stop | Accepted | Stop renamed Pause — a suspended analysis can be resumed; files keep their status | workflow-rules v2.3 — scenario 8.2 |
 | [0018](0018-archive-mounting-removed.md) | Archive mounting removed | Accepted | The dormant archive-mounting code is removed; re-introduction is a new, specified feature (F3) | workflow-rules — open question #2 / features backlog F3 |
 | [0019](0019-direct-usb-mount-data-path.md) | Direct USB mount as the analysis data path | Accepted | Safecor v2 removes the shared 9p repository; AV domains read directly from `/media/usb` via `direct_mount` | migration-safecor-v2.md |
+| [0020](0020-lot-based-batch-analysis.md) | Lot-based batch analysis | Accepted | The orchestrator splits files into lots and dispatches one `batch-request` per lot to every AV engine; fingerprint-before-lot pipeline, ≤4 lots in flight, per-file `FileStatus` extension; no target mode; batch default for all engines | batch-analysis redesign — D1/D2/Q6/Q8/Q12 |
 
 ## How to add a decision
 

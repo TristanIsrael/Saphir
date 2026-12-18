@@ -1,7 +1,7 @@
 # Saphir — MQTT Protocol Reference
 
 > **Status**: Stable
-> **Last updated**: 2026-11-20
+> **Last updated**: 2026-12-18
 > **Audience**: developers working on the Saphir codebase (refactoring and future features)
 > **Scope**: the MQTT communication contract of Saphir — the single-client constraint, the request/response pattern, the Saphir custom topics (`saphir/analysis/*`) with their exact payloads, and an **offline reference copy** of the Safecor system topics (`system/*`) that Saphir consumes or produces.
 
@@ -37,15 +37,16 @@ The Safecor API is **asynchronous**: a call publishes a `/request`; the result a
 
 ## 3. Saphir custom topics (`saphir/analysis/*`)
 
-`TOPIC_ANALYSIS = "saphir/analysis"` (`libsaphir/_constants.py`). The GUI's `AnalysisController` publishes `request` / `stop` / `resume` / `reset`; each AV domain (ClamAV, ESET) publishes `response` / `status` / `error` and consumes the opposite side. Both AV domains report over the same topics, so the GUI treats them identically.
+`TOPIC_ANALYSIS = "saphir/analysis"` (`libsaphir/_constants.py`). The GUI's `AnalysisController` publishes `request` (per-file, §3.2) or `batch-request` (per lot, §3.7), plus `stop` / `resume` / `reset`; each AV domain (ClamAV, ESET) publishes `response` / `status` / `error` and consumes the opposite side. Both AV domains report over the same topics, so the GUI treats them identically. In the batch flow, every lot is published to **both** AV domains: consensus requires a verdict from each engine (`ANTIVIRUS_NEEDED = 2`). The per-file `request` path remains fully supported and coexists with the batch flow.
 
 ### 3.1 Topic map
 
 | Topic | Publisher | Subscriber | Purpose |
 |-------|-----------|------------|---------|
 | `saphir/analysis/request` | GUI `AnalysisController` | each AV domain | "analyse this file" `{filepath, fingerprint}` |
-| `saphir/analysis/response` | each AV domain | GUI `AnalysisController` | scan result `{component, disk, filepath, success, details[, fingerprint_error]}`; on fingerprint mismatch (NFR-1) the payload carries `fingerprint_error: true` and the GUI marks the file `FileAnalysisError` |
-| `saphir/analysis/status` | each AV domain | GUI (currently ignored) | progress |
+| `saphir/analysis/batch-request` | GUI `AnalysisController` | each AV domain | "analyse this lot of files" `{run_id, lot_id, disk, files}` (§3.7); one message per lot, published to **both** AV domains |
+| `saphir/analysis/response` | each AV domain | GUI `AnalysisController` | scan result `{component, disk, filepath, success, details[, fingerprint_error, run_id, lot_id]}`; on fingerprint mismatch (NFR-1) the payload carries `fingerprint_error: true` and the GUI marks the file `FileAnalysisError` |
+| `saphir/analysis/status` | each AV domain | GUI `AnalysisController` | per-file progress (existing shape) and lot-level completion events (`phase: "done"`) used by the GUI to reconcile lots |
 | `saphir/analysis/error` | each AV domain | GUI `AnalysisController` | scan error |
 | `saphir/analysis/stop` / `resume` | GUI `AnalysisController` | each AV domain | pause / run |
 | `saphir/analysis/reset` | GUI `AnalysisController` | each AV domain | drain queue + stop |
@@ -73,7 +74,7 @@ The AV domain validates `["disk", "filepath", "fingerprint"]` before queuing the
 Published by each AV domain via `AbstractAntivirusController.publish_result`, once per file per engine.
 
 ```json
-{ "component": "ClamAV", "disk": "MyUSB", "filepath": "/my/folder/my_file.txt", "success": true, "details": "Clean" }
+{ "component": "ClamAV", "disk": "MyUSB", "filepath": "/my/folder/my_file.txt", "success": true, "details": "Clean", "run_id": "3f2b7c9e-...", "lot_id": "b1e4d0f3-..." }
 ```
 
 | Field | Type | Required | Meaning |
@@ -84,12 +85,16 @@ Published by each AV domain via `AbstractAntivirusController.publish_result`, on
 | `success` | bool | yes | `true` = clean, `false` = infected **or** scan error (the engine never reports an error on this topic as such). |
 | `details` | str | yes | Engine details: the detected signature name (ClamAV, parsed from the `clamdscan` output), the odscan/lslog outcome or a translated error message (ESET), `Clean` on a clean verdict, or the error message. |
 | `fingerprint_error` | bool | no | Present and `true` only when the NFR-1 integrity check failed (the file at `/media/usb/<disk><filepath>` does not match the recorded fingerprint). The GUI then marks the file `FileAnalysisError` and does **not** count the response as a scan result. |
+| `run_id` | str | no | Echoes the originating `batch-request` `run_id` (absent for per-file `request` results). Used by the GUI to reconcile lots of the current run. |
+| `lot_id` | str | no | Echoes the originating `batch-request` `lot_id` (same caveat). |
 
 The GUI validates `["component", "disk", "filepath", "success", "details"]` and aggregates the per-AV results until **all** engines have reported — the consensus is then applied (any "Infected" ⇒ infected; see [`../architecture/overview.md`](../architecture/overview.md) §6.2). A file already in a final state is terminal: stale or duplicate results for it are ignored.
 
 ### 3.4 `saphir/analysis/status` — progress
 
-Published by each AV domain via `AbstractAntivirusController.update_status` at scan start and completion.
+Published by each AV domain via `AbstractAntivirusController.update_status`. Two event kinds share the topic:
+
+**Per-file progress** (existing shape; `run_id`/`lot_id` optional):
 
 ```json
 { "component": "ClamAV", "disk": "MyUSB", "filepath": "/my/folder/my_file.txt", "status": "FileAnalysing", "progress": 0 }
@@ -102,8 +107,22 @@ Published by each AV domain via `AbstractAntivirusController.update_status` at s
 | `filepath` | str | The requested file path. |
 | `status` | str | A `FileStatus` value (e.g. `FileAnalysing`, `FileClean`, `FileInfected`). |
 | `progress` | int | The scan progress, 0–100. |
+| `run_id` / `lot_id` | str | Optional echo of the originating `batch-request`. |
 
-**Currently ignored by the GUI** (the handler is a no-op); reserved for a future per-file progress display.
+**Lot completion event** (new): published once per lot per component when the engine invocation and log parsing are finished. It carries **no `filepath`** and replaces the whole-list "done" semantics of the pre-batch flow:
+
+```json
+{ "component": "ESET", "disk": "MyUSB", "run_id": "3f2b7c9e-...", "lot_id": "b1e4d0f3-...", "phase": "done", "scanned": 62, "detected": 1, "not_scanned": 2 }
+```
+
+| Field | Type | Meaning |
+|-------|------|---------|
+| `phase` | str | `"scanning"` \| `"log-parsing"` \| `"done"` — lot lifecycle. Only `"done"` carries the counters. |
+| `scanned` | int | Files for which this component produced a per-file verdict in the lot. |
+| `detected` | int | Of those, files flagged infected. |
+| `not_scanned` | int | Files skipped (fingerprint mismatch excluded from the scan, or absent from the engine log). |
+
+The GUI consumes the lot `"done"` event to free one dispatch slot (bounded in-flight window) and to reconcile the lot's missing verdicts.
 
 ### 3.5 `saphir/analysis/error` — scan error
 
@@ -122,6 +141,35 @@ All three carry an **empty payload** (`{}`).
 | `stop` | The domain stops picking new files from its queue; in-flight scans run to completion. GUI usage: **Pause** (workflow v2.3) — the GUI also clears the sys-usb queues (`system/sys-usb/clear-queues`) and halts the file-read loop. |
 | `resume` | The domain re-enables its queue and re-dispatches the pending files. GUI usage: resume after a pause — the GUI re-enqueues the files interrupted by the previous stop; files already analyzed keep their status and are not re-analyzed (scenario 8.2). |
 | `reset` | The domain drains its queue and stops the running engine processes immediately (`_stop_immediately`), then re-enables. GUI usage: system reset. |
+
+> **Lot-based note**: these topics act on **all in-flight lots of the current run**. `stop` halts new lot dispatch and kills in-flight engine invocations (ESET: `stop-all-scans.sh`); `resume` re-dispatches **only the files without a terminal verdict** (`Clean`/`Infected`/`FileAnalysisError`/`FileFingerprintError` are final and are never re-scanned), and only to the components still missing that file's verdict — under new `lot_id`s within the same `run_id` (scenario 8.2 extended). `reset` drains the queue, kills in-flight lots and discards the run registry.
+
+### 3.7 `saphir/analysis/batch-request` — "analyse this lot of files"
+
+Published by the GUI's `AnalysisController` **once per lot** to **both** AV domains. A lot is the unit of dispatch: one message ⇒ one engine invocation (one `odscan` / one `clamdscan`) per AV domain. Lots are bounded (≤ 64 files typical; smaller lots contain large files). Whole-disk and selection analyses use the same path: the GUI enumerates the files and plans lots — there is **no disk/directory target mode**.
+
+```json
+{
+  "run_id": "3f2b7c9e-8a41-4d2b-9c1e-6f0a2d7b5e11",
+  "lot_id": "b1e4d0f3-72c6-4a8e-9d5b-2c8f1a6e0d94",
+  "disk": "MyUSB",
+  "files": [
+    { "path": "/my/folder/my_file.txt", "fingerprint": "12cfd565ff54caa12..." },
+    { "path": "/my/folder/other.doc", "fingerprint": "9ab31f02c7de4411..." }
+  ]
+}
+```
+
+| Field | Type | Required | Meaning |
+|-------|------|----------|---------|
+| `run_id` | str (uuid) | yes | Identifies one **analysis run** (created at analysis start, survives pause/resume, cleared at reset). Reconciliation is run-scoped. |
+| `lot_id` | str (uuid) | yes | Identifies **one lot dispatch**. A resumed run re-dispatches the remainder under **new `lot_id`s within the same `run_id`**. |
+| `disk` | str | yes | The USB disk label (as in §3.2). Files are resolved by the AV domain against `/media/usb/<disk>`. |
+| `files` | list | yes | The lot's files, each `{ "path": str, "fingerprint": str }` — `path` is relative to the USB mount (semantics of §3.2 `filepath`); `fingerprint` was recorded by the GUI on `sys-usb` **before** the lot was dispatched. The AV domain verifies each fingerprint **before scanning** (NFR-1); a mismatch excludes that file from the scan and yields a `fingerprint_error: true` response for it (the lot continues with the remaining files). |
+
+The AV domain validates `["run_id", "lot_id", "disk", "files"]` and that each file entry carries `path` + `fingerprint` before queuing the lot.
+
+Per-file results are published on `response` (§3.3) **as they are produced**, each carrying `run_id`/`lot_id`; lot completion is announced on `status` (§3.4) with `phase: "done"`. The GUI reconciles lots: files left without a terminal verdict after a component finishes its lot are marked `FileAnalysisError` and excluded from the copy.
 
 ---
 
