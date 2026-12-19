@@ -197,6 +197,24 @@
 
 **Consequence**: For per-file verdicts (ADR-0020 consensus), dispatch explicit file paths, never a directory target. Dir scans are fine only for whole-corpus sanity checks.
 
+### Batch Output Parsing Contracts (2026-12-18 appliance probes; adopted by `feat/batch-analysis` a7ec2e9)
+
+**Verified**: appliance probes (`.opencode/investigations/av-engine-capabilities/report.md`, `.opencode/investigations/batch-probe-q12-t7/`); parser contracts exercised by the batch pipeline regression suite (798 passed, 2026-12-19).
+
+**ESET `odscan` batch contract**:
+- stdout carries **only a 59-byte JSON header**; per-file verdicts exist **only** in the ods logs, read via `lslog` **after** the scan returns (rc).
+- rc semantics: **0 / 10 / 100**; rc=100 = **too many paths** (must be split into lots).
+- A file with **no lslog line after rc** = `not_scanned` (no verdict may be inferred).
+- Speedup: the **>=5x** batch gain applies to **ESET ONLY** (measured ~7× for 200-file lots, Q12). ClamAV batch is **attribution/robustness only** (~1.2×, I/O-bound). End-to-end speedup is bounded by the **slowest engine** (consensus requires both verdicts).
+
+**ClamAV batch contract** (`clamdscan --no-summary`):
+- Per-path lines: `"<path>: OK"` / `"<Sig> FOUND"`.
+- rc semantics: **0 / 1 / 2**; **rc not in {0, 1} => `not_scanned`** (no verdict).
+
+**Lot sizing**: lot size **<=64 is safe** against the DomU `ARG_MAX` = 131072 envelope (Q12/T7, ~13× margin; safe cap <=64 paths x <=150 chars — see "lxc-attach argv envelope" above).
+
+**Damaged-zip divergence**: same damaged archive → **ClamAV rc=0** vs **ESET rc=10** — cross-engine verdict divergence is a known probe-verified behavior (relates to the SPH-101 rc=10 ambiguity, tracked in `unresolved.md`).
+
 ---
 
 ## OpenCode Environment / Tooling
@@ -205,3 +223,17 @@
 
 - `rg` is not on PATH on this machine; use the `grep` tool (ripgrep-backed).
 - **Reliable backgrounding on this host**: The Bash tool's `background:true` + `nohup ... &` pattern produced empty logs and never-fired triggers on 2026-12-18. The robust pattern is: host-side `nohup lxc-attach -n <domain> -- sh -c '<script>' > /tmp/<label>.log 2>&1 &` launched from a *foreground* shell command, then poll the log file. Do NOT rely on inner `nohup` inside the attached shell.
+
+---
+
+## Batch Bridge Lifecycle Patterns (feat/batch-analysis P2, verified by regression tests)
+
+**Verified**: 2026-12-19 — branch `feat/batch-analysis`, commits `0ef7769`/`a7ec2e9`; regression suite 798 passed / 1 xfailed / 6 subtests / 0 errors; review verdicts final P2 APPROVE, N6-R1-B delta APPROVED with independent negative verification.
+
+**Bridge discard-latch pattern** (`batch_analysis_bridge.py`): the discard state must be **set synchronously at `reset()`**; `on_run_complete` forwarding is gated on the latch (results arriving after reset are discarded, not forwarded to the controller); the latch is cleared **BEFORE** `orchestrator.start()` — on **both** the inline and the worker paths. Setting the latch after `start()` would drop a run that completes synchronously (see zero-lot below).
+
+**run_id guard is the backstop**: the controller-side `run_id` guard — not FIFO ordering — is what protects against re-entrant pump-worker results (a stale lot completing for an older run is rejected by id, regardless of arrival order). Do not rely on queue ordering for correctness.
+
+**Zero-lot run completes synchronously**: with no lots to process, `orchestrator.start()` returns having already completed the run — any pre-start state change (e.g. clearing the discard latch) therefore happens too late if placed after `start()`.
+
+**Start handshake blocks the caller**: `start()` performs a handshake that blocks the calling thread up to **`START_APPLY_TIMEOUT_S = 10.0`** — callers must account for this synchronous stall (do not call from the UI thread path without justification).

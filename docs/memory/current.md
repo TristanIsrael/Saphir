@@ -1,8 +1,23 @@
 # Current Memory — Active Work & Recent Fixes
 
-> **Last updated**: 2026-12-18 (appliance AV-engine capability probes consolidated: ESET odscan/lslog, ClamAV clamdscan, lxc-attach argv envelope; ADR-0020 line-33 open probes answered; ADR-0020 amendment already applied in ADR lines 34-37)
+> **Last updated**: 2026-12-19 (feat/batch-analysis lot-based pipeline — commits 0ef7769..830419f pushed; review verdicts APPROVE; deferred follow-ups tracked in issue #179; P3 open)
 > **Scope**: Recent verified changes, active issues, and immediate follow-ups.
 > **Rule**: Facts here are verified (code inspection, tests, investigation). Open items live in `unresolved.md`.
+
+## Batch Analysis P2 — Lot-Based Pipeline Wired into the GUI (pushed, reviewed)
+
+**Status**: Branch `feat/batch-analysis`, commits pushed: `0ef7769` → `a7ec2e9` → `830419f` (range ab7ed04..830419f). Consolidated 2026-12-19.
+
+**Delivered**:
+- `0ef7769` — libsaphir batch lifecycle enums (`FileFingerprinting`, `FileFingerprintError`, `FileAnalysisRequested`; **append-only** `_enums.py` additions) + `_on_analysis_requested` hook in `_abstract_antivirus_controller.py` (2 files, +13 lines).
+- `a7ec2e9` — GUI pipeline wiring: new `lot_planner.py`, `batch_orchestrator.py`, `batch_analysis_bridge.py`; reworked `application_controller.py`, `analysis_controller.py`, `file_queue.py`, `queue_list_model.py`, `AnalysisPanel.qml`; dead QML singleton `Enums.qml` deleted (also removed from `qmldir`); `fr.ts` updated. 19 files, +5582/-90.
+- `830419f` — docs/governance: ADR-0020 formatting sync, `building.md`, versioning governance rule (see `decisions.md`), memory index.
+
+**Verification** (observed): full suite **798 passed / 1 xfailed / 6 subtests / 0 errors**. Reviewer verdicts: final **P2 APPROVE**; N6-R1-B delta **APPROVED** with independent negative verification.
+
+**Package/version impact**: `saphir-gui` bumped 4.1 → **4.2** (`APKBUILD` pkgver=4.2, pkgrel=0), `__init__.py` `__version__ = "4.2.0"` — coherent per the branch-start timing rule in `decisions.md` (no duplication of the rule there).
+
+**Tracking**: Issue **#179** — tracking comment posted (issuecomment-7870059398) listing deferred/accepted follow-ups: N-3, MEDIUM-2, N-4, N-1a, N6-F2, N6-R1-C, LOW-2/3/4, test gaps TG-1/2/3, N6-R1-B-1/2. **libsaphir coverage 81%** (<85% threshold, pre-existing gap) — accepted with tracking. Open P3 items in `unresolved.md`.
 
 ## AV Engine Capabilities (appliance probes, 2026-12-18) — Consolidated
 

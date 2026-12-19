@@ -228,3 +228,16 @@
 - `.opencode/investigations/batch-probe-q12-t7/report.md` (Q12)
 - Consolidated facts in `lessons-learned.md` §"Antivirus Engine Capabilities"
 
+---
+
+## Batch Analysis (feat/batch-analysis) — P3 Open Items (2026-12-19)
+
+**Source**: Branch `feat/batch-analysis`, commits ab7ed04..830419f (`0ef7769` libsaphir enums/hook, `a7ec2e9` GUI pipeline, `830419f` docs/governance). P2 delivery verified (798 passed / 1 xfailed / 6 subtests / 0 errors; final P2 APPROVE; N6-R1-B delta APPROVED with independent negative verification) — see `current.md`.
+
+**Still open (P3)**:
+1. **Appliance end-to-end validation + end-to-end speedup measurement** — the lot pipeline has not yet been run on the appliance; the end-to-end gain remains unmeasured (probes indicate it is bounded by the slowest engine — ClamAV ~1.2×, ESET >=5×; see `lessons-learned.md` §"Batch Output Parsing Contracts"). Requires appliance access.
+2. **SPH-101 controlled test** — the ESET rc=10 semantics contradiction (rc=10 → `FileClean` in code vs. observed "not scanned" behavior) remains unresolved; the controlled appliance test listed in the SPH-101 entry above has not been performed.
+3. **Manual docs/memory reconciliation** — commit `a7ef66b` ("docs(memory): consolidate Safecor #290 fix knowledge and CI behavior decision") exists **only on branch `version-4`** (verified via `git branch --contains`); it is not on `feat/batch-analysis` or the current line. A manual reconciliation pass is required before any merge of these lines.
+
+**Deferred/accepted follow-ups (tracked on issue #179, comment issuecomment-7870059398 — not fixed)**: review findings N-3, MEDIUM-2, N-4, N-1a, N6-F2, N6-R1-C, LOW-2/3/4; test gaps TG-1/TG-2/TG-3; N6-R1-B-1/N6-R1-B-2. Additionally: **libsaphir coverage 81%** (below the 85% quality gate, pre-existing gap) — accepted with tracking. These are recorded here only as pointers; the authoritative list is the issue #179 comment.
+
