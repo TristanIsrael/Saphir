@@ -638,7 +638,13 @@ class AbstractAntivirusController(ABC):
         error (with the lot identity attached) and excluded; when no
         fingerprint is recorded or the file cannot be read the check is
         skipped and the analysis proceeds.
+
+        ``_on_analysis_requested`` runs first, matching the per-file path
+        and its contract (observe/prepare the file before the integrity
+        check and the analysis start).
         """
+        self._on_analysis_requested(lotfile.path, lotfile.fingerprint, lot.disk)
+
         if lotfile.fingerprint:
             storage_filepath = f"{self._usb_mount_point}/{lot.disk}{lotfile.path}"
             actual = FileHelper.calculate_fingerprint(storage_filepath)
