@@ -11,6 +11,7 @@
 | [`current.md`](current.md) | Recent verified fixes, active work, package/CI impact, links to authoritative docs |
 | [`lessons-learned.md`](lessons-learned.md) | Verified reusable patterns, procedures, and anti-patterns |
 | [`unresolved.md`](unresolved.md) | Open questions, untested hypotheses, backlog items — explicitly NOT confirmed |
+| [`decisions.md`](decisions.md) | User governance decisions that establish project workflow and policy |
 
 ## Related Authoritative Documentation
 

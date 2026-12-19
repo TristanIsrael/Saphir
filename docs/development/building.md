@@ -242,6 +242,7 @@ Run as `genapkovl-saphir.sh <hostname>`, it produces `<hostname>.apkovl.tar.gz` 
 - A **bug fix** bumps the last digit (patch) only.
 - A **new feature** bumps the second digit (minor) and resets the last digit to 0.
 - The first digit (major) is bumped **only by the product maintainer**.
+- Version bumps are performed **only when cutting a new branch from `main`** (see [`AGENTS.md`](../../AGENTS.md) Build section); commits on the same or a derived branch do not bump versions.
 
 ### 6.2 Coherence rules
 

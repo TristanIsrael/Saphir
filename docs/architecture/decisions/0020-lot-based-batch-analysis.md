@@ -1,9 +1,13 @@
 # 0020 — Lot-based batch analysis
 
 > **Status**: Accepted
+>
 > **Date**: 2026-12-18
+>
 > **Source**: batch-analysis redesign proposal (Parts A/B/C + decisions D1, D2, Q6, Q8, Q12)
+>
 > **Amends**: none. Related: 0004 (hooks extended), 0005 (consensus unchanged), 0019 (invariants unchanged). 0013 is explicitly **not** amended (see below).
+>
 > **Amended**: 2026-12-18 — acceptance-time probes closed with appliance evidence (no decision change).
 
 ## Context

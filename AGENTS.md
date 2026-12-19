@@ -70,6 +70,7 @@ docs/            # Technical documentation for AI coding agents (offline referen
   - A bug fix bumps the last digit (patch) only.
   - A new feature bumps the second digit (minor) and resets the last digit to 0.
   - The first digit (major) is bumped only by the product maintainer.
+- **Timing rule**: Version bumps happen ONLY when cutting a new branch from `main`. Working within the same branch, or within a branch derived from another branch, does NOT trigger version bumps. The bump is a branch-start action, not a per-commit action.
 - When the components versions are modified, the Alpine Linux packages (see the chapter `Installation packages`) must be updated to reflect the components versions. All the versions should be coherent.
 - The python dependencies that are used only in development and tests must lie in the file requirements-dev.txt.
 - The python dependencies that are used in production, in developpement and tests must lie in the file requirements.txt.
