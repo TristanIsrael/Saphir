@@ -17,7 +17,7 @@
     <message>
         <location filename="../GUI/content/AnalysisPanel.qml" line="95"/>
         <location filename="../GUI/content/AnalysisPanel.qml" line="143"/>
-        <location filename="../GUI/content/AnalysisPanel.qml" line="339"/>
+        <location filename="../GUI/content/AnalysisPanel.qml" line="348"/>
         <source>Infected</source>
         <translation>Infectés</translation>
     </message>
@@ -32,43 +32,53 @@
         <translation>En attente</translation>
     </message>
     <message>
-        <location filename="../GUI/content/AnalysisPanel.qml" line="329"/>
+        <location filename="../GUI/content/AnalysisPanel.qml" line="334"/>
         <source>In queue</source>
         <translation>En queue</translation>
     </message>
     <message>
-        <location filename="../GUI/content/AnalysisPanel.qml" line="331"/>
+        <location filename="../GUI/content/AnalysisPanel.qml" line="336"/>
         <source>Getting the file</source>
         <translation>Obtention du fichier</translation>
     </message>
     <message>
-        <location filename="../GUI/content/AnalysisPanel.qml" line="333"/>
+        <location filename="../GUI/content/AnalysisPanel.qml" line="338"/>
         <source>File ready</source>
         <translation>Fichier prêt</translation>
     </message>
     <message>
-        <location filename="../GUI/content/AnalysisPanel.qml" line="335"/>
+        <location filename="../GUI/content/AnalysisPanel.qml" line="340"/>
         <source>Analysis in progress</source>
         <translation>Analyse en cours</translation>
     </message>
     <message>
-        <location filename="../GUI/content/AnalysisPanel.qml" line="337"/>
+        <location filename="../GUI/content/AnalysisPanel.qml" line="342"/>
+        <source>Fingerprinting</source>
+        <translation>Empreinte en cours</translation>
+    </message>
+    <message>
+        <location filename="../GUI/content/AnalysisPanel.qml" line="344"/>
+        <source>Analysis requested</source>
+        <translation>Analyse demandée</translation>
+    </message>
+    <message>
+        <location filename="../GUI/content/AnalysisPanel.qml" line="346"/>
         <source>Clean</source>
         <comment>One single file</comment>
         <translation>Sain</translation>
     </message>
     <message>
-        <location filename="../GUI/content/AnalysisPanel.qml" line="342"/>
+        <location filename="../GUI/content/AnalysisPanel.qml" line="352"/>
         <source>Error</source>
         <translation>Erreur</translation>
     </message>
     <message>
-        <location filename="../GUI/content/AnalysisPanel.qml" line="344"/>
+        <location filename="../GUI/content/AnalysisPanel.qml" line="354"/>
         <source>Copied</source>
         <translation>Copié</translation>
     </message>
     <message>
-        <location filename="../GUI/content/AnalysisPanel.qml" line="347"/>
+        <location filename="../GUI/content/AnalysisPanel.qml" line="357"/>
         <source>Other</source>
         <translation>Autre</translation>
     </message>

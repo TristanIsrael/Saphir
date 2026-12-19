@@ -68,11 +68,16 @@ class FileQueue:
         self._total_size += file_size
 
     def get_clean_files(self) -> list[tuple[str, dict]]:
-        """Return the (path, entry) pairs of the files declared clean."""
+        """Return the (path, entry) pairs of the files declared clean.
+
+        Entries flagged ``skip_copy`` (batch analysis: too few verdicts or
+        a fingerprint error) are excluded from the copy even when their
+        status still reads clean.
+        """
         return [
             (k, v)
             for k, v in self._files.items()
-            if v.get("status") == FileStatus.FileClean
+            if v.get("status") == FileStatus.FileClean and not v.get("skip_copy")
         ]
 
     def get_transferred_ratio(self) -> float:

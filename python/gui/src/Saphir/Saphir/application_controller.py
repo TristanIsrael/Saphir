@@ -1,5 +1,7 @@
 """Central mediator between the Safecor platform and the QML UI. Owns the system state machine."""
 
+from __future__ import annotations
+
 import os
 import sys
 
@@ -39,6 +41,7 @@ from . import (
     TranslationManager,
     WorkflowController,
 )
+from .batch_analysis_bridge import BatchAnalysisBridge
 
 try:
     from . import ReportController
@@ -58,6 +61,29 @@ from libsaphir import ANTIVIRUS_NEEDED, DEVMODE
 DEVMODE_SCAN_START_GRACE = 1.0
 DEVMODE_AUTO_START = os.environ.get("DEVMODE_AUTO_START", "1") != "0"
 
+# Batch analysis counters (ADR-0020): while a batch bridge exists, the GUI
+# result counters are derived from the shared files dict instead of the
+# per-file AnalysisController counters (the batch path never feeds them, so
+# there is no double-counting).  A clean file counts as clean through the
+# whole copy phase, where the copy statuses replace ``FileClean``; error
+# verdicts join the infected counter, mirroring the per-file convention.
+_BATCH_CLEAN_STATUSES = (
+    FileStatus.FileClean,
+    FileStatus.FileCopySuccess,
+    FileStatus.FileCopyError,
+)
+_BATCH_INFECTED_STATUSES = (
+    FileStatus.FileInfected,
+    FileStatus.FileAnalysisError,
+    FileStatus.FileFingerprintError,
+)
+_BATCH_TERMINAL_STATUSES = (
+    FileStatus.FileClean,
+    FileStatus.FileInfected,
+    FileStatus.FileAnalysisError,
+    FileStatus.FileFingerprintError,
+)
+
 
 class ApplicationController(QObject):
     "Cette classe gère l'interface entre le socle et la GUI"
@@ -76,8 +102,17 @@ class ApplicationController(QObject):
     __queue_listmodel: QueueListModel
     __components_helper = ComponentsHelper()
     __analysis_ready = False
-    __analysis_components = []
+    # Per-instance list (mutated in place by __check_components_availability):
+    # a class-level default would leak components across instances (tests).
+    __analysis_components: list
     __analysis_controller: AnalysisController
+    __batch_bridge: BatchAnalysisBridge | None = None
+    # Per-instance batch analysis state (ADR-0020), initialised in __init__:
+    # pending source disks of the run in progress (the batch payload carries
+    # one ``disk`` per lot, so disks are analysed sequentially) and the disk
+    # a held run waits for (D3: only its re-insertion resumes the run).
+    __batch_pending_disks: list[tuple[str, list[tuple[str, object]]]]
+    __batch_held_disk: str
     __files_to_enqueue = []
     __log_listmodel: LogListModel
     __analysis_mode = AnalysisMode.AnalyseSelection
@@ -170,6 +205,12 @@ class ApplicationController(QObject):
         self.__workflow_controller.systemStateChanged.connect(self.systemStateChanged)
 
         self.__file_queue = FileQueue()
+        # Per-instance component list (see the class annotation above).
+        self.__analysis_components = []
+        # Instance state of the batch analysis (ADR-0020): pending disks and
+        # the disk a held run waits for (D3).
+        self.__batch_pending_disks = []
+        self.__batch_held_disk = ""
         self.__file_browser = FileBrowser(self)
         self.__file_browser.currentFolderChanged.connect(self.currentFolderChanged)
         self.__storage_manager = StorageManager(self)
@@ -363,11 +404,34 @@ class ApplicationController(QObject):
     @Slot()
     def start_stop_analysis(self):
         """Toggle the analysis: start it if stopped, stop it if running."""
-        if self.__analysis_controller.state == AnalysisState.AnalysisStopped:
+        if self.__batch_run_active():
+            # A batch run is in progress: the per-file controller stays
+            # AnalysisStopped during a batch run, so this check must come
+            # first for the toggle to pause the analysis (F3).
+            Api().debug("User asked to stop the batch analysis")
+            self.__stop_batch_analysis()
+        elif self.__batch_run_paused():
+            # A batch run is paused (F3): resume it under the same run_id
+            # (ADR-0020) instead of discarding it for a fresh one.
+            Api().debug("User asked to resume the batch analysis")
+            self.__resume_batch_analysis()
+        elif self.__analysis_controller.state == AnalysisState.AnalysisStopped:
             Api().debug("User asked to start the analysis")
             self.__analysis_start_time = datetime.now()
             self.__eta_estimator.setup(self.__file_queue.size())
-            self.__analysis_controller.start_analysis()
+            if self.__use_batch_analysis():
+                # Default route (ADR-0020): lot-based batch analysis.
+                self.__start_batch_from_queue()
+            else:
+                # Defensive fallback: discard any abandoned batch run so the
+                # per-file flow owns the analysis again (stale run_ids would
+                # otherwise suppress the per-file completion check).
+                if (
+                    self.__batch_bridge is not None
+                    and self.__batch_bridge.run_id is not None
+                ):
+                    self.__batch_bridge.reset()
+                self.__analysis_controller.start_analysis()
         elif self.__analysis_controller.state == AnalysisState.AnalysisRunning:
             Api().debug("User asked to stop the analysis")
             self.__analysis_controller.stop_analysis()
@@ -380,11 +444,29 @@ class ApplicationController(QObject):
             and self.__analysis_ready
         ):
             Api().debug("User asked to start the analysis")
+            if self.__batch_run_paused():
+                # A batch run is paused (F3): resume it under the same
+                # run_id (ADR-0020) instead of discarding it for a fresh
+                # one — files with a terminal verdict keep it.
+                self.__resume_batch_analysis()
+                return
             # The scan has started: no new source disk will be accepted
             self.__scan_started = True
             self.__analysis_start_time = datetime.now()
             self.__eta_estimator.setup(self.__file_queue.size())
-            self.__analysis_controller.start_analysis()
+            if self.__use_batch_analysis():
+                # Default route (ADR-0020): lot-based batch analysis.
+                self.__start_batch_from_queue()
+            else:
+                # Defensive fallback: discard any abandoned batch run so the
+                # per-file flow owns the analysis again (stale run_ids would
+                # otherwise suppress the per-file completion check).
+                if (
+                    self.__batch_bridge is not None
+                    and self.__batch_bridge.run_id is not None
+                ):
+                    self.__batch_bridge.reset()
+                self.__analysis_controller.start_analysis()
 
     @Slot()
     def stop_analysis(self):
@@ -392,6 +474,273 @@ class ApplicationController(QObject):
         if self.__analysis_controller.state == AnalysisState.AnalysisRunning:
             Api().debug("User asked to stop the analysis")
             self.__analysis_controller.stop_analysis()
+        elif self.__batch_run_active():
+            Api().debug("User asked to stop the batch analysis")
+            self.__stop_batch_analysis()
+
+    # ------------------------------------------------------------------
+    # Batch analysis wiring (ADR-0020, B2b)
+    # ------------------------------------------------------------------
+
+    def __ensure_batch_bridge(self) -> None:
+        """Create the batch analysis bridge once enough AV components exist.
+
+        Built lazily and only once: the bridge registers an MQTT message
+        callback and its subscriptions at construction, so recreating it on
+        every discovery message would leak them.  The batch analysis is the
+        default route (ADR-0020): ``__use_batch_analysis`` gates the start
+        paths on the bridge availability.
+        """
+        if self.__batch_bridge is not None:
+            return
+        if len(self.__analysis_components) < ANTIVIRUS_NEEDED:
+            return
+        self.__batch_bridge = BatchAnalysisBridge(
+            components=[component["id"] for component in self.__analysis_components],
+            api=Api(),
+            files=self.__file_queue.files,
+            status_emitter=self.__batch_status_emitter,
+            on_run_complete=self.__on_batch_run_complete,
+            # D3 stale-failure guard: the predicate resolves the analysis
+            # controller at call time (the bridge is created after it).
+            # The per-file hold lives in the AnalysisController; the batch
+            # hold is tracked by __source_disconnected/__batch_held_disk.
+            source_held=lambda: (
+                self.__analysis_controller.is_source_held()
+                or self.__source_disconnected
+            ),
+        )
+
+    def __batch_status_emitter(self, filepath: str, fields: list) -> None:
+        """Announce batch per-file status changes through ``fileUpdated``.
+
+        The bridge refreshes the shared files dict before calling this, so
+        sinks reading the dict from the signal (the queue list model) observe
+        the new status — the same convention as ``AnalysisController``.
+        Terminal statuses also refresh the GUI result counters: the batch
+        getters count the shared dict (the per-file AnalysisController
+        counters stay unused), so each file is counted exactly once.
+        """
+        self.fileUpdated.emit(filepath, fields)
+        if "status" in fields and self.__is_batch_terminal_status(filepath):
+            self.cleanFilesCountChanged.emit(self.__get_clean_files_count())
+            self.cleanFilesSizeChanged.emit()
+            self.infectedFilesCountChanged.emit(self.__get_infected_files_count())
+            self.globalProgressChanged.emit(self.__get_global_progress())
+
+    def start_batch_analysis(
+        self, disk: str, files: list[tuple[str, object]]
+    ) -> str | None:
+        """Start a batch analysis run over ``(path, size)`` pairs on ``disk``.
+
+        Every file is registered in the shared queue dict first (the queue
+        list model tracks the statuses through ``fileUpdated``), then the
+        bridge run starts and its pump worker drives fingerprinting and
+        dispatch.  Returns the ``run_id``, or None when no bridge is
+        available (fewer than ``ANTIVIRUS_NEEDED`` ready components).  An
+        already active run is stopped and discarded first.  A successful
+        start drives the analysis state machine (ADR-0020, B2c): the system
+        enters ``SystemAnalysisRunning`` and ``__on_batch_run_complete``
+        completes the analysis when every file reached a terminal status.
+        """
+        self.__ensure_batch_bridge()
+        if self.__batch_bridge is None:
+            Api().error("Batch analysis requested but no batch bridge is available")
+            return None
+        if self.__batch_bridge.run_id is not None:
+            # A previous run is still around: discard it before starting a
+            # fresh one (the orchestrator refuses to start on an active run).
+            self.__batch_bridge.stop()
+            self.__batch_bridge.reset()
+        for path, size in files:
+            if self.__file_queue.contains(path):
+                continue
+            self.__file_queue.add_size(size)
+            self.__file_queue.enqueue(
+                path,
+                {
+                    "disk": disk,
+                    "filepath": path,
+                    "type": "file",
+                    "name": path.rsplit("/", 1)[-1],
+                    "size": size,
+                    "status": FileStatus.FileStatusUndefined,
+                    "selected": False,
+                    "inqueue": True,
+                },
+            )
+        # The pump worker must be running before start(): start() delegates
+        # the first pump to it, so the caller never blocks on the first
+        # (blocking) fingerprint round-trip.
+        self.__batch_bridge.start_pump_loop()
+        run_id = self.__batch_bridge.start(disk, files)
+        self.queueSizeChanged.emit(self.__file_queue.count())
+        if run_id is not None:
+            # B2c: the batch run drives the same state machine as the
+            # per-file analysis (SystemAnalysisRunning now; the run-complete
+            # callback moves to AnalysisCompleted).
+            self.__set_system_state(SystemState.SystemAnalysisRunning)
+            self.set_long_process_running(True)
+        return run_id
+
+    # ------------------------------------------------------------------
+    # Batch analysis default routing (ADR-0020, B2c)
+    # ------------------------------------------------------------------
+
+    def __use_batch_analysis(self) -> bool:
+        """True when the batch path (ADR-0020) is the analysis default.
+
+        Batch analysis is the default route for every engine once
+        ``ANTIVIRUS_NEEDED`` components are ready (the bridge exists).  The
+        per-file AnalysisController remains the defensive fallback when
+        fewer engines are available (including engines lost mid-session:
+        the component count is re-checked on every start).
+        """
+        self.__ensure_batch_bridge()
+        return (
+            self.__batch_bridge is not None
+            and len(self.__analysis_components) >= ANTIVIRUS_NEEDED
+        )
+
+    def __batch_run_active(self) -> bool:
+        """True while a batch run is in progress (not stopped, not done)."""
+        return (
+            self.__batch_bridge is not None
+            and self.__batch_bridge.run_id is not None
+            and not self.__batch_bridge.orchestrator.stopped
+            and not self.__analysis_done
+        )
+
+    def __batch_run_paused(self) -> bool:
+        """True while a batch run exists but is stopped (user pause, F3).
+
+        The batch route is re-checked (NFR-3): a run paused after engines
+        were lost is not resumable as a batch run — the start paths then
+        fall back to the per-file controller instead.
+        """
+        return (
+            self.__batch_bridge is not None
+            and self.__batch_bridge.run_id is not None
+            and self.__batch_bridge.orchestrator.stopped
+            and not self.__analysis_done
+            and self.__use_batch_analysis()
+        )
+
+    def __resume_batch_analysis(self) -> None:
+        """Resume the paused batch run under the same ``run_id`` (F3).
+
+        The resume re-dispatches only the files without a terminal verdict
+        (ADR-0020): the verdicts recorded by the in-flight lots that
+        resolved after the stop are kept, and the files still pending are
+        re-lotified under new ``lot_id``s.
+
+        ``SystemAnalysisRunning`` is set **before** ``bridge.resume()``:
+        when every file already reached a terminal verdict during the pause,
+        ``resume()`` completes the run synchronously and the run-complete
+        callback emits ``AnalysisCompleted`` — the GUI observes both states
+        in order either way.
+        """
+        self.__analysis_start_time = datetime.now()
+        self.__eta_estimator.setup(self.__file_queue.size())
+        self.__set_system_state(SystemState.SystemAnalysisRunning)
+        self.set_long_process_running(True)
+        if self.__batch_bridge is not None:
+            self.__batch_bridge.resume()
+
+    def __start_batch_from_queue(self) -> None:
+        """Start the batch run(s) covering every enqueued file.
+
+        Files are grouped per source disk: the batch payload carries one
+        ``disk`` per lot, so the disks are analysed sequentially — the next
+        run starts from the run-complete callback (``__start_next_batch_run``).
+
+        F3 resume semantics (mirroring the per-file AnalysisController):
+        files that already reached a terminal verdict are never re-analyzed,
+        and files left in flight by a stopped run are reset to the undefined
+        state so the new run picks them up again.
+        """
+        # The scan has started: no new source disk will be accepted
+        self.__scan_started = True
+        disks_order: list[str] = []
+        files_by_disk: dict[str, list[tuple[str, object]]] = {}
+        for info in self.__file_queue.files.values():
+            if not info.get("inqueue"):
+                continue
+            status = info.get("status")
+            if status in _BATCH_TERMINAL_STATUSES:
+                # F3: completed files keep their verdict and are not
+                # re-analyzed by a resumed run.
+                continue
+            if status not in (FileStatus.FileStatusUndefined,):
+                # Interrupted file (in flight when the run was stopped):
+                # reset it so the new run analyzes it from the beginning.
+                info["status"] = FileStatus.FileStatusUndefined
+                self.fileUpdated.emit(info["filepath"], ["status"])
+            disk = info.get("disk", "")
+            if disk not in files_by_disk:
+                files_by_disk[disk] = []
+                disks_order.append(disk)
+            files_by_disk[disk].append((info["filepath"], info.get("size", 0)))
+        self.__batch_pending_disks = [
+            (disk, files_by_disk[disk]) for disk in disks_order
+        ]
+        self.__start_next_batch_run()
+
+    def __start_next_batch_run(self) -> None:
+        """Start the next pending disk run, or nothing when none is left."""
+        if not self.__batch_pending_disks:
+            return
+        disk, files = self.__batch_pending_disks.pop(0)
+        self.start_batch_analysis(disk, files)
+
+    def __stop_batch_analysis(self) -> None:
+        """Stop the running batch analysis on user request.
+
+        In-flight lots may still resolve (the bridge semantics), but no new
+        lot is dispatched and no pending disk starts: the system returns to
+        the user-action state, like the per-file stop.  The pending disks
+        are kept so the resume continues the multi-disk sequence.
+        """
+        if self.__analysis_done or self.__batch_bridge is None:
+            return
+        self.__batch_bridge.stop()
+        self.__set_system_state(SystemState.SystemWaitingForUserAction)
+
+    def __on_batch_run_complete(self, summary) -> None:
+        """Every file of the batch run reached a terminal status.
+
+        Mirrors the per-file results handler: when no pending disk remains,
+        the analysis completes through the same state machine
+        (SystemAnalysisRunning → AnalysisCompleted).  Pending disks (other
+        source partitions) keep the analysis running.
+
+        A completion is honoured only while it belongs to the run the bridge
+        currently owns (N-6): a stale callback from a run already discarded
+        by a restart must not complete the analysis nor start the next
+        pending disk.
+        """
+        if self.__batch_bridge is None or summary.run_id != self.__batch_bridge.run_id:
+            return
+        Api().info(
+            f"Batch run {summary.run_id} complete: {summary.clean} clean, "
+            f"{summary.infected} infected"
+        )
+        if self.__batch_bridge is not None and self.__batch_bridge.orchestrator.stopped:
+            # The user stopped the run: late completions do not complete the
+            # analysis (the system stays in the user-action state).
+            return
+        if self.__batch_pending_disks:
+            # Another source disk is pending: keep analysing.
+            self.__start_next_batch_run()
+            return
+        self.cleanFilesCountChanged.emit(self.__get_clean_files_count())
+        self.cleanFilesSizeChanged.emit()
+        self.infectedFilesCountChanged.emit(self.__get_infected_files_count())
+        self.globalProgressChanged.emit(self.__get_global_progress())
+        self.__analysis_end_time = datetime.now()
+        self.__analysis_done = True
+        self.set_long_process_running(False)
+        self.__set_system_state(SystemState.AnalysisCompleted)
 
     @Slot()
     def start_transfer(self):
@@ -473,6 +822,11 @@ class ApplicationController(QObject):
         self.__file_browser.folders_to_query = 0
         self.currentFolderChanged.emit()
         self.__analysis_controller.reset()
+        if self.__batch_bridge is not None:
+            self.__batch_bridge.stop_pump_loop()
+            self.__batch_bridge.reset()
+        self.__batch_pending_disks = []
+        self.__batch_held_disk = ""
         self.__storage_manager.clear_source()
         self.__analysis_controller.set_source_disks([])
         self.__storage_manager.clear_target()
@@ -640,6 +994,8 @@ class ApplicationController(QObject):
     @Slot()
     def shutdown(self):
         """Ask the Safecor platform to shut the system down."""
+        if self.__batch_bridge is not None:
+            self.__batch_bridge.stop_pump_loop()
         self.__set_system_state(SystemState.SystemShuttingDown)
         self.__messages_model.addMessage(self.tr("The system is shutting down..."))
         Api().shutdown()
@@ -684,13 +1040,26 @@ class ApplicationController(QObject):
                     self.__workflow_controller.state
                     == SystemState.SystemAnalysisRunning
                 ):
-                    aborted = self.__analysis_controller.handle_av_failure(comp_id)
                     label = av.get("label", comp_id)
                     message = f"{label}: " + self.tr(
                         "The antivirus engine failed during the analysis: "
                         "the files that could not be analyzed by all the engines "
                         "are declared in error."
                     )
+                    if self.__batch_run_active():
+                        # NFR-3 batch counterpart (minimal): the lost engine
+                        # can never report its lots, so the run can never
+                        # complete.  Stop it; the non-terminal files stay in
+                        # the queue and a new analysis re-scans them with the
+                        # remaining engines.
+                        self.__stop_batch_analysis()
+                        if len(self.__analysis_components) < ANTIVIRUS_NEEDED:
+                            message += " " + self.tr(
+                                "The analysis was stopped: please reset the system."
+                            )
+                        self.__messages_model.addMessage(message)
+                        continue
+                    aborted = self.__analysis_controller.handle_av_failure(comp_id)
                     if aborted:
                         message += " " + self.tr(
                             "The analysis was stopped: please reset the system."
@@ -794,6 +1163,36 @@ class ApplicationController(QObject):
                 # TODO: Verify whether the disk has enough space
                 self.start_transfer()
             elif self.__scan_started:
+                if (
+                    self.__source_disconnected
+                    and disk == self.__batch_held_disk
+                    and self.__batch_run_active()
+                ):
+                    # D3: the held source is back: resume the batch run
+                    # (the per-file flow resumes through the
+                    # AnalysisController's sourceHoldChanged handling).
+                    self.__source_disconnected = False
+                    self.__batch_held_disk = ""
+                    self.sourceDisconnectedChanged.emit()
+                    self.__messages_model.addMessage(
+                        self.tr("The source storage is back: the analysis is resumed.")
+                    )
+                    self.__batch_bridge.resume()
+                    return
+                if (
+                    self.__source_disconnected
+                    and self.__batch_run_active()
+                    and disk != self.__batch_held_disk
+                ):
+                    # NFR-4 / I6: a different disk re-inserted while the
+                    # batch source is held fails the coherence check: the
+                    # held run is stopped and the system requires a reset
+                    # (mirrors the per-file resetRequired handling).
+                    self.__batch_pending_disks.clear()
+                    if self.__batch_bridge is not None:
+                        self.__batch_bridge.stop()
+                    self.__on_reset_required()
+                    return
                 # The scan of the sources has already started: no new
                 # source disk is accepted
                 Api().warn(
@@ -847,6 +1246,24 @@ class ApplicationController(QObject):
             # Scenario 8.6: the copy is held by the TransferController
             # (which monitors the disk states), do not reset. The source
             # registration is kept for the coherence check on reconnection.
+            return
+
+        if self.__batch_run_active():
+            # D3 (ADR-0020): a source disk was removed while the batch
+            # analysis is in progress: the run is held until the same disk
+            # is re-inserted (the bridge's source_held guard drops the
+            # verdicts caused by the disconnection).  Do not reset, keep
+            # the registration.
+            self.__source_disconnected = True
+            self.__batch_held_disk = disk
+            self.sourceDisconnectedChanged.emit()
+            self.__messages_model.addMessage(
+                self.tr(
+                    "The source storage was disconnected. The batch analysis "
+                    "is paused: please reconnect the same source storage to "
+                    "resume it."
+                )
+            )
             return
 
         if (
@@ -1038,6 +1455,7 @@ class ApplicationController(QObject):
         if len(components) > 0:
             self.__components_helper.update(components)
             self.__check_components_availability()
+            self.__ensure_batch_bridge()
             self.__components_model.components_updated()
 
     def __handle_copy_file(self, payload: dict):
@@ -1167,6 +1585,13 @@ class ApplicationController(QObject):
         self.cleanFilesSizeChanged.emit()
         self.infectedFilesCountChanged.emit(self.__get_infected_files_count())
         self.globalProgressChanged.emit(self.__get_global_progress())
+
+        if self.__batch_bridge is not None and self.__batch_bridge.run_id is not None:
+            # The batch bridge owns the analysis lifecycle (ADR-0020):
+            # completion is driven by __on_batch_run_complete, never by the
+            # per-file counter check (which would fire on stale per-file
+            # processing of late batch responses).
+            return
 
         if (
             self.__get_infected_files_count() + self.__get_clean_files_count()
@@ -1437,6 +1862,8 @@ class ApplicationController(QObject):
         return self.__analysis_controller
 
     def __get_clean_files_count(self):
+        if self.__batch_bridge is not None:
+            return self.__count_batch_files(_BATCH_CLEAN_STATUSES)
         return (
             self.__analysis_controller.get_clean_files_count()
             if self.__analysis_controller is not None
@@ -1444,6 +1871,8 @@ class ApplicationController(QObject):
         )
 
     def __get_clean_files_size(self):
+        if self.__batch_bridge is not None:
+            return self.__sum_batch_files(_BATCH_CLEAN_STATUSES)
         return (
             self.__analysis_controller.get_clean_files_size()
             if self.__analysis_controller is not None
@@ -1451,6 +1880,8 @@ class ApplicationController(QObject):
         )
 
     def __get_infected_files_count(self):
+        if self.__batch_bridge is not None:
+            return self.__count_batch_files(_BATCH_INFECTED_STATUSES)
         return (
             self.__analysis_controller.get_infected_files_count()
             if self.__analysis_controller is not None
@@ -1458,11 +1889,42 @@ class ApplicationController(QObject):
         )
 
     def __get_infected_files_size(self):
+        if self.__batch_bridge is not None:
+            return self.__sum_batch_files(_BATCH_INFECTED_STATUSES)
         return (
             self.__analysis_controller.get_infected_files_size()
             if self.__analysis_controller is not None
             else 0
         )
+
+    def __count_batch_files(self, statuses) -> int:
+        """Count the shared-dict entries whose status is in ``statuses``."""
+        return sum(
+            1
+            for file in self.__file_queue.files.values()
+            if file.get("status", FileStatus.FileStatusUndefined) in statuses
+        )
+
+    def __sum_batch_files(self, statuses) -> int:
+        """Sum the ``size`` field of the shared-dict entries in ``statuses``."""
+        return sum(
+            file.get("size", 0)
+            for file in self.__file_queue.files.values()
+            if file.get("status", FileStatus.FileStatusUndefined) in statuses
+        )
+
+    def __is_batch_terminal_status(self, filepath: str) -> bool:
+        """True when the file reached a terminal batch verdict.
+
+        Terminal statuses are the ones the counters account for: a clean
+        verdict, an infected verdict or a scan/fingerprint error.  Copy
+        statuses are not terminal here (the file was already counted clean
+        before being copied).
+        """
+        file = self.__file_queue.files.get(filepath)
+        if file is None:
+            return False
+        return file.get("status") in _BATCH_TERMINAL_STATUSES
 
     def __get_global_progress(self):
         if self.__get_queue_size() == 0:

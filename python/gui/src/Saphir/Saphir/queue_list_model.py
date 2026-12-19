@@ -128,6 +128,7 @@ class QueueListModel(QAbstractListModel):
                         in (
                             FileStatus.FileAnalysisError,
                             FileStatus.FileCopyError,
+                            FileStatus.FileFingerprintError,
                             FileStatus.FileInfected,
                         )
                     ]
@@ -141,7 +142,9 @@ class QueueListModel(QAbstractListModel):
                         if v.get("status", FileStatus.FileStatusUndefined)
                         in (
                             FileStatus.FileAnalysing,
+                            FileStatus.FileAnalysisRequested,
                             FileStatus.FileAvailableInRepository,
+                            FileStatus.FileFingerprinting,
                             FileStatus.FileStatusUndefined,
                         )
                     ]
@@ -268,6 +271,7 @@ class QueueListModel(QAbstractListModel):
                 (
                     FileStatus.FileAnalysisError,
                     FileStatus.FileCopyError,
+                    FileStatus.FileFingerprintError,
                     FileStatus.FileInfected,
                 )
             )
@@ -275,7 +279,9 @@ class QueueListModel(QAbstractListModel):
             filtres.extend(
                 (
                     FileStatus.FileAnalysing,
+                    FileStatus.FileAnalysisRequested,
                     FileStatus.FileAvailableInRepository,
+                    FileStatus.FileFingerprinting,
                     FileStatus.FileStatusUndefined,
                 )
             )

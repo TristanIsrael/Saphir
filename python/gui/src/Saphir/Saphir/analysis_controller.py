@@ -396,6 +396,12 @@ class AnalysisController(QObject):
     # ---------- analysis result ---------- #
 
     def __on_analysis_response(self, payload: dict) -> None:
+        if payload.get("run_id") is not None:
+            # Batch lot verdict (protocol section 3.6): the batch analysis
+            # bridge owns it and reconciles the consensus itself.  Per-file
+            # responses carry no run_id (Q-A1), so the per-file flow keeps
+            # consuming every legacy message untouched.
+            return
         if not MqttHelper.check_payload(
             payload, ["component", "disk", "filepath", "success", "details"]
         ):

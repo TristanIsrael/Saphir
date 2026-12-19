@@ -6,6 +6,8 @@ from unittest.mock import MagicMock, patch
 
 from libsaphir import FileStatus
 from PySide6.QtCore import QCoreApplication
+from Saphir.batch_analysis_bridge import BatchAnalysisBridge
+from Saphir.batch_orchestrator import RunSummary
 from Saphir.enums import AnalysisMode, AnalysisState, SystemState
 
 from Saphir import ApplicationController
@@ -35,6 +37,9 @@ def _make_mock_analysis_controller():
     mock.stop_analysis = MagicMock()
     mock.reset = MagicMock()
     mock.set_source_disks = MagicMock()
+    # The batch bridge's D3 predicate resolves this at call time; a bare
+    # MagicMock attribute would be truthy and flip the guard on.
+    mock.is_source_held = MagicMock(return_value=False)
     return mock
 
 
@@ -160,9 +165,7 @@ class TestApplicationControllerHandlers(unittest.TestCase):
         self.controller._ApplicationController__handle_disk_state(
             {"disk": "usb0", "state": "disconnected"}
         )
-        self.assertEqual(
-            self.controller.systemState, SystemState.SystemReady.value
-        )
+        self.assertEqual(self.controller.systemState, SystemState.SystemReady.value)
         self.assertEqual(self.controller.sourceName, "")
         self.assertEqual(self.controller.targetName, "")
 
@@ -1705,6 +1708,544 @@ class TestApplicationControllerHandlers(unittest.TestCase):
 
         self.controller._ApplicationController__transfer_controller.on_copy_error.assert_called_once()
         self.__mock_api_instance.error.assert_called_once()
+
+
+class TestBatchAnalysisWiring(unittest.TestCase):
+    """Batch analysis wiring (ADR-0020, B2b) on the ApplicationController.
+
+    Covers the bridge lifecycle: construction after component discovery,
+    the ``start_batch_analysis`` entry point (shared dict registration,
+    run id, pump worker) and the reset/shutdown cleanup hooks.
+    """
+
+    def setUp(self):
+        self.__patcher = patch("Saphir.application_controller.Api")
+        self.__patcher_ac = patch("Saphir.analysis_controller.Api")
+        self.__patcher_tc = patch("Saphir.transfer_controller.Api")
+        api_mock = self.__patcher.start()
+        api_mock_ac = self.__patcher_ac.start()
+        api_mock_tc = self.__patcher_tc.start()
+        self.mock_api = MagicMock()
+        api_mock.return_value = self.mock_api
+        api_mock_ac.return_value = self.mock_api
+        api_mock_tc.return_value = self.mock_api
+
+        self.controller = ApplicationController()
+        self.controller._ApplicationController__analysis_controller = (
+            _make_mock_analysis_controller()
+        )
+        # The components helper and the analysis components list are class
+        # attributes shared by the tests: start from a clean state.
+        self.controller._ApplicationController__components_helper.clear()
+        self.controller._ApplicationController__analysis_components.clear()
+
+    def tearDown(self):
+        bridge = self.controller._ApplicationController__batch_bridge
+        if bridge is not None:
+            bridge.stop_pump_loop()
+        self.__patcher.stop()
+        self.__patcher_ac.stop()
+        self.__patcher_tc.stop()
+
+    @staticmethod
+    def _ready_av_components():
+        return [
+            {"id": "safecor_disk_controller", "type": "disk", "state": "ready"},
+            {
+                "id": "av1",
+                "type": "antivirus",
+                "state": "ready",
+                "domain_name": "d1",
+                "label": "AV1",
+                "version": "1.0",
+            },
+            {
+                "id": "av2",
+                "type": "antivirus",
+                "state": "ready",
+                "domain_name": "d2",
+                "label": "AV2",
+                "version": "2.0",
+            },
+        ]
+
+    def _discover(self):
+        self.controller._ApplicationController__repository_path_received = True
+        self.controller._ApplicationController__handle_discover_components(
+            {"components": self._ready_av_components()}
+        )
+        return self.controller._ApplicationController__batch_bridge
+
+    @staticmethod
+    def _patch_fingerprint_provider():
+        """Bind a non-blocking fingerprint provider in tests (no sys-usb).
+
+        The orchestrator binds the provider at bridge construction time, so
+        this patch must be active while ``_discover`` builds the bridge.
+        """
+        return patch.object(
+            BatchAnalysisBridge,
+            "_BatchAnalysisBridge__default_fingerprint_provider",
+            lambda self, path: "fp:" + path,
+        )
+
+    def test_discover_components_builds_batch_bridge(self):
+        self.assertIsNone(self.controller._ApplicationController__batch_bridge)
+        bridge = self._discover()
+        self.assertIsNotNone(bridge)
+        self.assertEqual(bridge.orchestrator.components, ("av1", "av2"))
+        # The bridge shares the queue files dict by reference (the queue
+        # list model tracks the batch statuses through fileUpdated).
+        self.assertIs(
+            bridge._BatchAnalysisBridge__files,
+            self.controller._ApplicationController__file_queue.files,
+        )
+
+    def test_discover_components_without_enough_av_builds_no_bridge(self):
+        components = self._ready_av_components()
+        components = [c for c in components if c.get("id") != "av2"]
+        self.controller._ApplicationController__handle_discover_components(
+            {"components": components}
+        )
+        self.assertIsNone(self.controller._ApplicationController__batch_bridge)
+
+    def test_start_batch_analysis_registers_files_and_returns_run_id(self):
+        with self._patch_fingerprint_provider():
+            self._discover()
+            run_id = self.controller.start_batch_analysis(
+                "MyUSB", [("/disk/f1.txt", 1024), ("/disk/f2.txt", 2048)]
+            )
+        self.assertIsNotNone(run_id)
+        files = self.controller._ApplicationController__file_queue.files
+        self.assertEqual(sorted(files), ["/disk/f1.txt", "/disk/f2.txt"])
+        entry = files["/disk/f1.txt"]
+        self.assertEqual(entry["disk"], "MyUSB")
+        self.assertEqual(entry["size"], 1024)
+        self.assertTrue(entry["inqueue"])
+        queue = self.controller._ApplicationController__file_queue
+        self.assertEqual(queue.size(), 1024 + 2048)
+        bridge = self.controller._ApplicationController__batch_bridge
+        self.assertEqual(bridge.run_id, run_id)
+
+    def test_start_batch_analysis_without_bridge_reports_error(self):
+        run_id = self.controller.start_batch_analysis("MyUSB", [("/disk/f1.txt", 1)])
+        self.assertIsNone(run_id)
+        self.mock_api.error.assert_called()
+        self.assertIsNone(self.controller._ApplicationController__batch_bridge)
+
+    def test_batch_status_emitter_emits_file_updated(self):
+        received = []
+        self.controller.fileUpdated.connect(
+            lambda path, fields: received.append((path, fields))
+        )
+        self.controller._ApplicationController__batch_status_emitter(
+            "/disk/f1.txt", ["status", "progress"]
+        )
+        self.assertEqual(received, [("/disk/f1.txt", ["status", "progress"])])
+
+    def test_batch_counters_derive_from_shared_dict(self):
+        # B2d: while the batch bridge exists, the GUI counters count the
+        # shared files dict.  The per-file AnalysisController counters are
+        # never fed on the batch path, so no file is counted twice.
+        # The pump worker is a no-op here: the statuses are set manually
+        # below, so the test must not race the worker's dispatches.
+        with (
+            self._patch_fingerprint_provider(),
+            patch.object(BatchAnalysisBridge, "start_pump_loop"),
+        ):
+            self._discover()
+            self.controller.start_batch_analysis(
+                "MyUSB",
+                [
+                    ("/disk/clean.txt", 100),
+                    ("/disk/copied.txt", 400),
+                    ("/disk/infected.txt", 200),
+                    ("/disk/fp_error.txt", 300),
+                ],
+            )
+        files = self.controller._ApplicationController__file_queue.files
+        files["/disk/clean.txt"]["status"] = FileStatus.FileClean
+        # A copied file stays counted clean through the copy phase.
+        files["/disk/copied.txt"]["status"] = FileStatus.FileCopySuccess
+        files["/disk/infected.txt"]["status"] = FileStatus.FileInfected
+        # Error verdicts join the infected counter (per-file convention).
+        files["/disk/fp_error.txt"]["status"] = FileStatus.FileFingerprintError
+
+        self.assertEqual(self.controller.cleanFilesCount, 2)
+        self.assertEqual(self.controller.cleanFilesSize, 500)
+        self.assertEqual(self.controller.infectedFilesCount, 2)
+        self.assertEqual(self.controller.globalProgress, 100)
+
+        # The per-file counters stay ignored while the bridge is active.
+        analysis = self.controller._ApplicationController__analysis_controller
+        analysis.get_clean_files_count.return_value = 9
+        analysis.get_infected_files_count.return_value = 9
+        self.assertEqual(self.controller.cleanFilesCount, 2)
+        self.assertEqual(self.controller.infectedFilesCount, 2)
+
+        # Without the bridge the counters fall back to the AnalysisController.
+        self.controller._ApplicationController__batch_bridge = None
+        self.assertEqual(self.controller.cleanFilesCount, 9)
+        self.assertEqual(self.controller.infectedFilesCount, 9)
+
+    def test_batch_terminal_status_emits_counter_updates(self):
+        # B2d: a terminal batch verdict refreshes the GUI counters through
+        # the status emitter; in-progress and copy statuses do not.
+        with (
+            self._patch_fingerprint_provider(),
+            patch.object(BatchAnalysisBridge, "start_pump_loop"),
+        ):
+            self._discover()
+            self.controller.start_batch_analysis("MyUSB", [("/disk/f1.txt", 1024)])
+        files = self.controller._ApplicationController__file_queue.files
+        clean_emits = []
+        infected_emits = []
+        self.controller.cleanFilesCountChanged.connect(clean_emits.append)
+        self.controller.infectedFilesCountChanged.connect(infected_emits.append)
+        emitter = self.controller._ApplicationController__batch_status_emitter
+
+        # In-progress status (set by the dispatch): no counter refresh.
+        emitter("/disk/f1.txt", ["status", "progress"])
+        self.assertEqual(clean_emits, [])
+        self.assertEqual(infected_emits, [])
+
+        # Terminal clean verdict: the clean counter is refreshed.
+        files["/disk/f1.txt"]["status"] = FileStatus.FileClean
+        emitter("/disk/f1.txt", ["status"])
+        self.assertEqual(clean_emits, [1])
+        self.assertEqual(infected_emits, [0])
+
+        # Copy statuses are not terminal: the file was counted clean before
+        # being copied, so no refresh happens.
+        files["/disk/f1.txt"]["status"] = FileStatus.FileCopySuccess
+        emitter("/disk/f1.txt", ["status"])
+        self.assertEqual(clean_emits, [1])
+        self.assertEqual(infected_emits, [0])
+        # The copy status still counts as clean for the counters.
+        self.assertEqual(self.controller.cleanFilesCount, 1)
+
+        # Infected verdict: the infected counter is refreshed.
+        files["/disk/f1.txt"]["status"] = FileStatus.FileInfected
+        emitter("/disk/f1.txt", ["status"])
+        self.assertEqual(clean_emits, [1, 0])
+        self.assertEqual(infected_emits, [0, 1])
+
+    def test_reset_states_stops_batch_pump_and_discards_run(self):
+        with self._patch_fingerprint_provider():
+            self._discover()
+            self.controller.start_batch_analysis("MyUSB", [("/disk/f1.txt", 1024)])
+        bridge = self.controller._ApplicationController__batch_bridge
+        self.assertIsNotNone(bridge.run_id)
+
+        self.controller._ApplicationController__reset_states()
+        self.assertIsNone(bridge.run_id)
+
+    # ------------------------------------------------------------------
+    # B2e: batch analysis is the DEFAULT route (ADR-0020)
+    # ------------------------------------------------------------------
+
+    def _enqueue(self, path: str, disk: str, size: int = 1024) -> None:
+        """Enqueue one file in the shared queue dict (inqueue, undefined)."""
+        self.controller._ApplicationController__file_queue.enqueue(
+            path,
+            {
+                "disk": disk,
+                "filepath": path,
+                "type": "file",
+                "name": path.rsplit("/", 1)[-1],
+                "size": size,
+                "status": FileStatus.FileStatusUndefined,
+                "selected": False,
+                "inqueue": True,
+            },
+        )
+
+    def _lot_payloads(self):
+        """Batch-request payloads published through the mocked Api."""
+        return [
+            call.args[1]
+            for call in self.mock_api.publish.call_args_list
+            if "batch-request" in call.args[0]
+        ]
+
+    def _resolve_lot_clean(self, bridge, payload) -> None:
+        """Resolve a dispatched lot as clean for every component.
+
+        Mirrors the bridge test helper ``complete_lot`` at the orchestrator
+        level: one verdict per file per component, then one ``done`` per
+        component.  Once every file of the run is terminal the run-complete
+        callback fires.
+        """
+        orchestrator = bridge.orchestrator
+        for lot_file in payload["files"]:
+            for component in orchestrator.components:
+                orchestrator.report_file_result(
+                    component, lot_file["path"], FileStatus.FileClean
+                )
+        for component in orchestrator.components:
+            orchestrator.report_lot_done(component, payload["lot_id"])
+
+    def test_start_stop_analysis_routes_to_batch_by_default(self):
+        # B2e: with ANTIVIRUS_NEEDED components ready, the toggle starts the
+        # batch route — the per-file controller is never involved.
+        with (
+            self._patch_fingerprint_provider(),
+            patch.object(BatchAnalysisBridge, "start_pump_loop"),
+        ):
+            self._discover()
+            self._enqueue("/disk/f1.txt", "MyUSB")
+            self._enqueue("/disk/f2.txt", "MyUSB", 2048)
+            self.controller.start_stop_analysis()
+        bridge = self.controller._ApplicationController__batch_bridge
+        self.assertIsNotNone(bridge.run_id)
+        self.assertEqual(len(self._lot_payloads()), 1)
+        self.assertEqual(
+            self.controller.systemState, SystemState.SystemAnalysisRunning.value
+        )
+        self.controller._ApplicationController__analysis_controller.start_analysis.assert_not_called()
+
+    def test_start_stop_analysis_falls_back_to_per_file_without_enough_components(self):
+        # Q-A1: the per-file path stays the defensive fallback when fewer
+        # than ANTIVIRUS_NEEDED engines are ready (no bridge is built).
+        components = [c for c in self._ready_av_components() if c.get("id") != "av2"]
+        self.controller._ApplicationController__repository_path_received = True
+        self.controller._ApplicationController__handle_discover_components(
+            {"components": components}
+        )
+        self.assertIsNone(self.controller._ApplicationController__batch_bridge)
+        self._enqueue("/disk/f1.txt", "MyUSB")
+
+        self.controller.start_stop_analysis()
+
+        self.assertIsNone(self.controller._ApplicationController__batch_bridge)
+        self.controller._ApplicationController__analysis_controller.start_analysis.assert_called_once()
+
+    def test_start_analysis_slot_routes_to_batch(self):
+        # The non-toggle start slot (used by the resume command) follows the
+        # same routing gate.
+        self.controller._ApplicationController__analysis_ready = True
+        with (
+            self._patch_fingerprint_provider(),
+            patch.object(BatchAnalysisBridge, "start_pump_loop"),
+        ):
+            self._discover()
+            self._enqueue("/disk/f1.txt", "MyUSB")
+            self.controller.start_analysis()
+        bridge = self.controller._ApplicationController__batch_bridge
+        self.assertIsNotNone(bridge.run_id)
+        self.assertEqual(
+            self.controller.systemState, SystemState.SystemAnalysisRunning.value
+        )
+
+    def test_batch_run_complete_completes_analysis_and_counters(self):
+        # B2c: the run-complete callback drives the same state machine as
+        # the per-file analysis: SystemAnalysisRunning -> AnalysisCompleted,
+        # with the GUI counters refreshed from the shared dict.
+        clean_emits = []
+        infected_emits = []
+        with (
+            self._patch_fingerprint_provider(),
+            patch.object(BatchAnalysisBridge, "start_pump_loop"),
+        ):
+            self._discover()
+            self._enqueue("/disk/f1.txt", "MyUSB")
+            self._enqueue("/disk/f2.txt", "MyUSB", 2048)
+            self.controller.cleanFilesCountChanged.connect(clean_emits.append)
+            self.controller.infectedFilesCountChanged.connect(infected_emits.append)
+            self.controller.start_stop_analysis()
+        bridge = self.controller._ApplicationController__batch_bridge
+        # The single lot was dispatched synchronously (no pump worker).
+        payloads = self._lot_payloads()
+        self.assertEqual(len(payloads), 1)
+        self.assertEqual(len(payloads[0]["files"]), 2)
+        self._resolve_lot_clean(bridge, payloads[0])
+        self.assertEqual(
+            self.controller.systemState, SystemState.AnalysisCompleted.value
+        )
+        self.assertEqual(self.controller.cleanFilesCount, 2)
+        self.assertEqual(self.controller.infectedFilesCount, 0)
+        # Each terminal verdict refreshes the counters through the status
+        # emitter, then the run-complete callback refreshes them once more.
+        self.assertEqual(clean_emits[-1], 2)
+        self.assertEqual(infected_emits[-1], 0)
+
+    def test_stop_analysis_pauses_batch_run(self):
+        # F3: the stop slot pauses the batch run — no new lot is dispatched
+        # and the system returns to the user-action state.
+        with (
+            self._patch_fingerprint_provider(),
+            patch.object(BatchAnalysisBridge, "start_pump_loop"),
+        ):
+            self._discover()
+            self._enqueue("/disk/f1.txt", "MyUSB")
+            self.controller.start_stop_analysis()
+        bridge = self.controller._ApplicationController__batch_bridge
+        run_id = bridge.run_id
+
+        self.controller.stop_analysis()
+
+        self.assertTrue(bridge.orchestrator.stopped)
+        self.assertEqual(run_id, bridge.run_id)
+        self.assertEqual(
+            self.controller.systemState, SystemState.SystemWaitingForUserAction.value
+        )
+
+    def test_start_analysis_resumes_paused_batch_run(self):
+        # F3: resuming continues the SAME run (ADR-0020).  An in-flight lot
+        # may still resolve after the pause: its verdict is kept and the
+        # interrupted file is re-dispatched to the engine still missing its
+        # verdict, under a new lot_id within the same run.
+        with (
+            self._patch_fingerprint_provider(),
+            patch.object(BatchAnalysisBridge, "start_pump_loop"),
+        ):
+            self._discover()
+            self._enqueue("/disk/f1.txt", "MyUSB")
+            self.controller.start_stop_analysis()
+        bridge = self.controller._ApplicationController__batch_bridge
+        run_id = bridge.run_id
+        first_lot = self._lot_payloads()[0]
+        self.controller.stop_analysis()
+
+        # One engine completes the in-flight lot after the pause: the verdict
+        # is recorded, the file stays non-terminal (the other engine has not
+        # reported done for this lot yet).
+        orchestrator = bridge.orchestrator
+        path = first_lot["files"][0]["path"]
+        orchestrator.report_file_result("av1", path, FileStatus.FileClean)
+        orchestrator.report_lot_done("av1", first_lot["lot_id"])
+        self.mock_api.publish.reset_mock()
+
+        self.controller.start_analysis()
+
+        self.assertEqual(run_id, bridge.run_id)
+        self.assertFalse(orchestrator.stopped)
+        self.assertEqual(
+            self.controller.systemState, SystemState.SystemAnalysisRunning.value
+        )
+        # The interrupted file is re-dispatched under a new lot_id.
+        payloads = self._lot_payloads()
+        self.assertEqual(len(payloads), 1)
+        self.assertEqual(payloads[0]["run_id"], run_id)
+        self.assertNotEqual(payloads[0]["lot_id"], first_lot["lot_id"])
+
+    def test_multi_disk_runs_sequentially(self):
+        # The batch payload carries one disk per lot: a second source disk
+        # waits in the pending list and starts when the first run completes.
+        # The patches stay active for the whole test: completing run A
+        # starts run B synchronously (no real pump worker).
+        with (
+            self._patch_fingerprint_provider(),
+            patch.object(BatchAnalysisBridge, "start_pump_loop"),
+        ):
+            self._discover()
+            self._enqueue("/diskA/f1.txt", "diskA")
+            self._enqueue("/diskB/f2.txt", "diskB")
+            self.controller.start_stop_analysis()
+            bridge = self.controller._ApplicationController__batch_bridge
+            pending = self.controller._ApplicationController__batch_pending_disks
+            self.assertEqual([disk for disk, _ in pending], ["diskB"])
+            # Only diskA was dispatched so far.
+            payloads = self._lot_payloads()
+            self.assertEqual(len(payloads), 1)
+            self.assertEqual(payloads[0]["disk"], "diskA")
+            run_id_a = bridge.run_id
+
+            # Completing diskA's run starts diskB automatically.
+            self._resolve_lot_clean(bridge, payloads[0])
+            self.assertEqual(
+                self.controller.systemState, SystemState.SystemAnalysisRunning.value
+            )
+            self.assertNotEqual(bridge.run_id, run_id_a)
+            payloads = self._lot_payloads()
+            self.assertEqual(len(payloads), 2)
+            self.assertEqual(payloads[1]["disk"], "diskB")
+            self.assertEqual(
+                self.controller._ApplicationController__batch_pending_disks, []
+            )
+
+            # Completing diskB's run completes the analysis.
+            self._resolve_lot_clean(bridge, payloads[1])
+            self.assertEqual(
+                self.controller.systemState, SystemState.AnalysisCompleted.value
+            )
+
+    def test_engine_loss_falls_back_to_per_file_after_pause(self):
+        # NFR-3: a run paused after engines were lost is not resumable as a
+        # batch run — the start falls back to the per-file controller and
+        # discards the abandoned run (stale run_ids would otherwise suppress
+        # the per-file completion check).
+        with (
+            self._patch_fingerprint_provider(),
+            patch.object(BatchAnalysisBridge, "start_pump_loop"),
+        ):
+            self._discover()
+            self._enqueue("/disk/f1.txt", "MyUSB")
+            self.controller.start_stop_analysis()
+        bridge = self.controller._ApplicationController__batch_bridge
+        self.assertIsNotNone(bridge.run_id)
+        self.controller.stop_analysis()
+
+        # The second engine goes away while the run is paused.
+        self.controller._ApplicationController__analysis_components.pop()
+
+        self.controller.start_stop_analysis()
+
+        self.controller._ApplicationController__analysis_controller.start_analysis.assert_called_once()
+        # The abandoned batch run is discarded before the per-file start.
+        self.assertIsNone(bridge.run_id)
+
+    def test_stale_run_completion_is_ignored(self):
+        # N-6: a completion callback from a run the bridge no longer owns
+        # (discarded by a restart) must not complete the analysis nor
+        # start the next pending disk.
+        with (
+            self._patch_fingerprint_provider(),
+            patch.object(BatchAnalysisBridge, "start_pump_loop"),
+        ):
+            self._discover()
+            self._enqueue("/diskA/f1.txt", "diskA")
+            self._enqueue("/diskB/f2.txt", "diskB")
+            self.controller.start_stop_analysis()
+            bridge = self.controller._ApplicationController__batch_bridge
+            payloads = self._lot_payloads()
+            self.assertEqual(len(payloads), 1)
+            run_id = bridge.run_id
+
+            # A stale completion (foreign run_id) is dropped entirely.
+            self.controller._ApplicationController__on_batch_run_complete(
+                RunSummary(
+                    run_id="stale-run",
+                    total=1,
+                    clean=1,
+                    infected=0,
+                    analysis_error=0,
+                    fingerprint_error=0,
+                    skipped_copy=0,
+                )
+            )
+            self.assertFalse(self.controller._ApplicationController__analysis_done)
+            self.assertEqual(
+                self.controller.systemState, SystemState.SystemAnalysisRunning.value
+            )
+            pending = self.controller._ApplicationController__batch_pending_disks
+            self.assertEqual([disk for disk, _ in pending], ["diskB"])
+            # Nothing new was dispatched by the stale completion.
+            self.assertEqual(len(self._lot_payloads()), 1)
+
+            # The owned run still completes normally: the pending disk
+            # starts and the analysis stays running.
+            self._resolve_lot_clean(bridge, payloads[0])
+            self.assertEqual(
+                self.controller.systemState, SystemState.SystemAnalysisRunning.value
+            )
+            self.assertNotEqual(bridge.run_id, run_id)
+            payloads = self._lot_payloads()
+            self.assertEqual(len(payloads), 2)
+            self.assertEqual(payloads[1]["disk"], "diskB")
+            self.assertEqual(
+                self.controller._ApplicationController__batch_pending_disks, []
+            )
 
 
 if __name__ == "__main__":

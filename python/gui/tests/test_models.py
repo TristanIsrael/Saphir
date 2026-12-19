@@ -1,34 +1,51 @@
 import os
 import unittest
-from unittest.mock import patch, MagicMock
-from PySide6.QtCore import QModelIndex, Qt
+from unittest.mock import MagicMock, patch
+
 from libsaphir import FileStatus
+from PySide6.QtCore import QModelIndex, Qt
+
 from Saphir import (
-    QueueListModel,
     ComponentsModel,
-    SystemInformationModel,
     LogListModel,
     MessagesListModel,
+    QueueListModel,
+    Roles,
     SafecorInputFilesListModel,
     SafecorInputFilesListProxyModel,
     SafecorOutputFilesListProxyModel,
+    SystemInformationModel,
 )
-from Saphir import Roles
 
 
-def make_file(filepath, name, ftype="file", status=FileStatus.FileStatusUndefined, **kw):
-    d = {"filepath": filepath, "name": name, "path": "/", "type": ftype, "status": status, "progress": 0, "selected": False}
+def make_file(
+    filepath, name, ftype="file", status=FileStatus.FileStatusUndefined, **kw
+):
+    d = {
+        "filepath": filepath,
+        "name": name,
+        "path": "/",
+        "type": ftype,
+        "status": status,
+        "progress": 0,
+        "selected": False,
+    }
     d.update(kw)
     return d
 
 
 class TestQueueListModel(unittest.TestCase):
-
     def setUp(self):
         self.files = {
-            "/clean.txt": make_file("/clean.txt", "clean.txt", status=FileStatus.FileClean),
-            "/infected.txt": make_file("/infected.txt", "infected.txt", status=FileStatus.FileInfected),
-            "/pending.txt": make_file("/pending.txt", "pending.txt", status=FileStatus.FileAnalysing),
+            "/clean.txt": make_file(
+                "/clean.txt", "clean.txt", status=FileStatus.FileClean
+            ),
+            "/infected.txt": make_file(
+                "/infected.txt", "infected.txt", status=FileStatus.FileInfected
+            ),
+            "/pending.txt": make_file(
+                "/pending.txt", "pending.txt", status=FileStatus.FileAnalysing
+            ),
         }
         self.model = QueueListModel(self.files)
 
@@ -81,8 +98,104 @@ class TestQueueListModel(unittest.TestCase):
         self.model.set_filter_infected(False)
         self.model.set_filter_clean(False)
         self.model.set_filter_other(True)
-        names = [self.model.data(self.model.index(i, 0), Roles.RoleFilename) for i in range(self.model.rowCount())]
+        names = [
+            self.model.data(self.model.index(i, 0), Roles.RoleFilename)
+            for i in range(self.model.rowCount())
+        ]
         self.assertNotIn("infected.txt", names)
+
+    def _make_batch_model(self):
+        """QueueListModel over one file per batch-specific status."""
+        files = {
+            "/fp.txt": make_file(
+                "/fp.txt", "fp.txt", status=FileStatus.FileFingerprinting
+            ),
+            "/fp_err.txt": make_file(
+                "/fp_err.txt", "fp_err.txt", status=FileStatus.FileFingerprintError
+            ),
+            "/req.txt": make_file(
+                "/req.txt", "req.txt", status=FileStatus.FileAnalysisRequested
+            ),
+            "/clean.txt": make_file(
+                "/clean.txt", "clean.txt", status=FileStatus.FileClean
+            ),
+            "/infected.txt": make_file(
+                "/infected.txt", "infected.txt", status=FileStatus.FileInfected
+            ),
+        }
+        return QueueListModel(files)
+
+    def test_batch_statuses_visible_with_default_filters(self):
+        # Batch analysis introduces in-progress and error statuses; with
+        # the default filters (all enabled) every status stays visible.
+        model = self._make_batch_model()
+        self.assertEqual(model.rowCount(), 5)
+
+    def test_batch_status_role_values(self):
+        model = self._make_batch_model()
+        statuses = {}
+        for i in range(model.rowCount()):
+            idx = model.index(i, 0)
+            statuses[model.data(idx, Roles.RoleFilename)] = model.data(
+                idx, Roles.RoleStatus
+            )
+        self.assertEqual(statuses["fp.txt"], FileStatus.FileFingerprinting.value)
+        self.assertEqual(statuses["fp_err.txt"], FileStatus.FileFingerprintError.value)
+        self.assertEqual(statuses["req.txt"], FileStatus.FileAnalysisRequested.value)
+
+    def test_batch_status_fp_error_follows_infected_filter(self):
+        # FileFingerprintError joins the infected filter (same convention
+        # as the GUI counters): with only the infected filter enabled, the
+        # fingerprint error is shown alongside FileInfected.
+        model = self._make_batch_model()
+        model.set_filter_clean(False)
+        model.set_filter_other(False)
+        names = [
+            model.data(model.index(i, 0), Roles.RoleFilename)
+            for i in range(model.rowCount())
+        ]
+        self.assertEqual(sorted(names), ["fp_err.txt", "infected.txt"])
+
+    def test_batch_in_progress_statuses_follow_other_filter(self):
+        # FileFingerprinting and FileAnalysisRequested join the other
+        # (in-progress) filter: with only the other filter enabled, only
+        # the in-progress batch statuses are shown.
+        model = self._make_batch_model()
+        model.set_filter_clean(False)
+        model.set_filter_infected(False)
+        names = [
+            model.data(model.index(i, 0), Roles.RoleFilename)
+            for i in range(model.rowCount())
+        ]
+        self.assertEqual(sorted(names), ["fp.txt", "req.txt"])
+
+    def test_on_file_updated_fingerprint_error_stays_visible(self):
+        # A fingerprint error replaces an in-progress status: both statuses
+        # pass the enabled filters, so the row stays visible and the status
+        # role reflects the new verdict.
+        files = {
+            "/f.txt": make_file("/f.txt", "f.txt", status=FileStatus.FileFingerprinting)
+        }
+        model = QueueListModel(files)
+        files["/f.txt"]["status"] = FileStatus.FileFingerprintError
+        model.on_file_updated("/f.txt", ["status"])
+        self.assertEqual(model.rowCount(), 1)
+        idx = model.index(0, 0)
+        self.assertEqual(
+            model.data(idx, Roles.RoleStatus), FileStatus.FileFingerprintError.value
+        )
+
+    def test_on_file_updated_hides_file_when_filter_disabled(self):
+        # With the infected filter disabled, a FileInfected verdict hides
+        # the row (the __evaluate_filters path of on_file_updated).
+        files = {
+            "/i.txt": make_file("/i.txt", "i.txt", status=FileStatus.FileAnalysing)
+        }
+        model = QueueListModel(files)
+        model.set_filter_infected(False)
+        files["/i.txt"]["status"] = FileStatus.FileInfected
+        model.on_file_updated("/i.txt", ["status"])
+        self.assertEqual(model.rowCount(), 0)
 
     def test_on_file_updated_existing(self):
         self.model.on_file_updated("/clean.txt", ["progress"])
@@ -109,7 +222,10 @@ class TestQueueListModel(unittest.TestCase):
         self.model.set_filter_other(True)
         self.files["/clean.txt"]["status"] = FileStatus.FileClean
         self.model.on_file_updated("/clean.txt", ["status"])
-        names = [self.model.data(self.model.index(i, 0), Roles.RoleFilename) for i in range(self.model.rowCount())]
+        names = [
+            self.model.data(self.model.index(i, 0), Roles.RoleFilename)
+            for i in range(self.model.rowCount())
+        ]
         self.assertNotIn("clean.txt", names)
 
     def test_data_progress(self):
@@ -136,15 +252,18 @@ class TestQueueListModel(unittest.TestCase):
         self.assertEqual(self.model.rowCount(), 2)
 
     def test_auto_filter_max_rows(self):
-        many_files = {f"/f{i}": make_file(f"/f{i}", f"f{i}", status=FileStatus.FileClean) for i in range(1000000)}
+        many_files = {
+            f"/f{i}": make_file(f"/f{i}", f"f{i}", status=FileStatus.FileClean)
+            for i in range(1000000)
+        }
         model = QueueListModel(many_files)
         self.assertFalse(model.get_filter_clean())
 
 
 class TestComponentsModel(unittest.TestCase):
-
     def setUp(self):
         from safecor import ComponentState
+
         self.ComponentState = ComponentState
         self.helper = MagicMock()
         self.helper.get_components.return_value = [
@@ -208,7 +327,6 @@ class TestComponentsModel(unittest.TestCase):
 
 
 class TestSystemInformationModel(unittest.TestCase):
-
     def setUp(self):
         self.model = SystemInformationModel(handheld=True)
         self.model._SystemInformationModel__system_information.clear()
@@ -258,7 +376,6 @@ class TestSystemInformationModel(unittest.TestCase):
 
 
 class TestLogListModel(unittest.TestCase):
-
     def setUp(self):
         self.model = LogListModel()
         self.model._LogListModel__logs = []
@@ -280,17 +397,27 @@ class TestLogListModel(unittest.TestCase):
 
     def test_on_message_adds_log(self):
         from safecor import Topics
+
         self.model._LogListModel__on_message(
             f"{Topics.EVENTS}/debug",
-            {"module": "Test", "datetime": "2024-01-01 12:00:00.123456", "description": "Hello"}
+            {
+                "module": "Test",
+                "datetime": "2024-01-01 12:00:00.123456",
+                "description": "Hello",
+            },
         )
         self.assertEqual(self.model.rowCount(), 1)
 
     def test_on_message_data(self):
         from safecor import Topics
+
         self.model._LogListModel__on_message(
             f"{Topics.EVENTS}/info",
-            {"module": "GUI", "datetime": "2024-01-01 12:00:00.123456", "description": "Test"}
+            {
+                "module": "GUI",
+                "datetime": "2024-01-01 12:00:00.123456",
+                "description": "Test",
+            },
         )
         idx = self.model.index(0, 0)
         self.assertEqual(self.model.data(idx, Qt.DisplayRole), "12:00:00.123")
@@ -309,7 +436,6 @@ class TestLogListModel(unittest.TestCase):
 
 
 class TestMessagesListModel(unittest.TestCase):
-
     def setUp(self):
         self.model = MessagesListModel()
         self.model._MessagesListModel__messages = []
@@ -341,11 +467,17 @@ class TestMessagesListModel(unittest.TestCase):
 
 
 class TestSafecorInputFilesListModel(unittest.TestCase):
-
     def setUp(self):
         self.files = {
-            "/file1.txt": make_file("/file1.txt", "file1.txt", status=FileStatus.FileStatusUndefined),
-            "/folder1": make_file("/folder1", "folder1", ftype="folder", status=FileStatus.FileStatusUndefined),
+            "/file1.txt": make_file(
+                "/file1.txt", "file1.txt", status=FileStatus.FileStatusUndefined
+            ),
+            "/folder1": make_file(
+                "/folder1",
+                "folder1",
+                ftype="folder",
+                status=FileStatus.FileStatusUndefined,
+            ),
         }
         self.queued = {}
         self.model = SafecorInputFilesListModel(self.files, self.queued)
@@ -411,9 +543,10 @@ class TestSafecorInputFilesListModel(unittest.TestCase):
 
 
 class TestSafecorInputFilesListProxyModel(unittest.TestCase):
-
     def setUp(self):
-        self.files = {"/f1": make_file("/f1", "f1", status=FileStatus.FileStatusUndefined)}
+        self.files = {
+            "/f1": make_file("/f1", "f1", status=FileStatus.FileStatusUndefined)
+        }
         self.queued = {}
         self.source = SafecorInputFilesListModel(self.files, self.queued)
         self.source.reset()
@@ -437,7 +570,6 @@ class TestSafecorInputFilesListProxyModel(unittest.TestCase):
 
 
 class TestSafecorOutputFilesListProxyModel(unittest.TestCase):
-
     def _make_source(self, files):
         return QueueListModel(files)
 
@@ -448,7 +580,9 @@ class TestSafecorOutputFilesListProxyModel(unittest.TestCase):
         self.assertFalse(proxy.filterAcceptsRow(0, QModelIndex()))
 
     def test_filter_folder_rejected(self):
-        files = {"/d": make_file("/d", "d", ftype="folder", status=FileStatus.FileClean)}
+        files = {
+            "/d": make_file("/d", "d", ftype="folder", status=FileStatus.FileClean)
+        }
         source = self._make_source(files)
         proxy = SafecorOutputFilesListProxyModel(source)
         self.assertFalse(proxy.filterAcceptsRow(0, QModelIndex()))
@@ -461,19 +595,21 @@ class TestSafecorOutputFilesListProxyModel(unittest.TestCase):
 
 
 class TestDevModeHelper(unittest.TestCase):
-
     def test_create_mqtt_client(self):
         from Saphir.devmode_helper import DevModeHelper
+
         client = DevModeHelper.create_mqtt_client("test")
         self.assertIsNotNone(client)
 
     def test_set_qt_plugins_path_no_venv(self):
         from Saphir.devmode_helper import DevModeHelper
+
         with patch.dict(os.environ, {}, clear=True):
             DevModeHelper.set_qt_plugins_path()
 
     def test_set_qt_plugins_path_with_venv(self):
         from Saphir.devmode_helper import DevModeHelper
+
         with patch.dict(os.environ, {"VIRTUAL_ENV": "/tmp/venv"}):
             DevModeHelper.set_qt_plugins_path()
             self.assertIn("QT_QPA_PLATFORM_PLUGIN_PATH", os.environ)

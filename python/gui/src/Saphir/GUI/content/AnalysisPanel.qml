@@ -306,16 +306,21 @@ Item {
     /** Functions */
     function getTextColor(state) {
         switch (state) {
-            case Enums.FileStatusUndefined:
+            case Enums.FileStatus.FileStatusUndefined:
                 return Environment.colorWaiting
             case Enums.FileStatus.GettingFile:
                 return Environment.colorRunning
             case Enums.FileStatus.FileAnalysing:
                 return Environment.colorRunning
+            case Enums.FileStatus.FileFingerprinting:
+                return Environment.colorRunning
+            case Enums.FileStatus.FileAnalysisRequested:
+                return Environment.colorRunning
             case Enums.FileStatus.FileClean:
                 return Environment.colorClean
             case Enums.FileStatus.FileInfected:
             case Enums.FileStatus.FileCopyError:
+            case Enums.FileStatus.FileFingerprintError:
             case Enums.FileStatus.FileAnalysisError:
                 return Environment.colorInfected
         }
@@ -325,7 +330,7 @@ Item {
 
     function getStatusText(state) {
         switch (state) {
-            case Enums.FileStatusUndefined:
+            case Enums.FileStatus.FileStatusUndefined:
                 return qsTr("In queue")
             case Enums.FileStatus.GettingFile:
                 return qsTr("Getting the file")
@@ -333,11 +338,16 @@ Item {
                 return qsTr("File ready")
             case Enums.FileStatus.FileAnalysing:
                 return qsTr("Analysis in progress")
+            case Enums.FileStatus.FileFingerprinting:
+                return qsTr("Fingerprinting")
+            case Enums.FileStatus.FileAnalysisRequested:
+                return qsTr("Analysis requested")
             case Enums.FileStatus.FileClean:
                 return qsTr("Clean", "One single file")
             case Enums.FileStatus.FileInfected:
                 return qsTr("Infected")
             case Enums.FileStatus.FileCopyError:
+            case Enums.FileStatus.FileFingerprintError:
             case Enums.FileStatus.FileAnalysisError:
                 return qsTr("Error")
             case Enums.FileStatus.FileCopySuccess:
